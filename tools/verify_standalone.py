@@ -14,6 +14,11 @@ import time
 import select
 
 
+def controlling_terminal():
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
 def main():
     archive = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="kuai-smoke-") as tmp:
@@ -39,7 +44,8 @@ def main():
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 100, 0, 0))
         process = subprocess.Popen([str(executable), "--seconds-per-turn", "0.3", "--clear",
                                     "--glyph", "quadrant", "--color", "truecolor"],
-                                   stdin=slave, stdout=slave, stderr=slave, env=env)
+                                   stdin=slave, stdout=slave, stderr=slave, env=env,
+                                   preexec_fn=controlling_terminal)
         os.close(slave)
         output = bytearray()
         deadline = time.monotonic() + 60
