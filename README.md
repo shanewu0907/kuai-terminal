@@ -39,14 +39,24 @@ The script downloads v3.1 and its release checksum list over HTTPS, verifies the
 | `kuai-terminal-3.1-macos-arm64.tar.gz` | Apple Silicon Mac, macOS 15+ |
 | `kuai-terminal-3.1-macos-x86_64.tar.gz` | Intel Mac, macOS 15+ |
 
-Download the matching archive and `SHA256SUMS` from [v3.1](https://github.com/shanewu0907/kuai-terminal/releases/tag/v3.1). Verify it before extraction:
+Download the matching archive from [v3.1](https://github.com/shanewu0907/kuai-terminal/releases/tag/v3.1). You do not need to download a separate checksum file for manual verification. GitHub automatically displays a `sha256:...` digest next to each uploaded asset. Calculate the downloaded file's digest and compare all 64 hexadecimal characters (letter case does not matter):
 
 ```sh
 # Linux
-sha256sum --ignore-missing -c SHA256SUMS
-# macOS: verify only the archive you downloaded (Apple Silicon example)
-grep '  kuai-terminal-3.1-macos-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+sha256sum kuai-terminal-3.1-linux-x86_64.tar.gz
+# macOS (Apple Silicon example; substitute macos-x86_64 for Intel)
+shasum -a 256 kuai-terminal-3.1-macos-arm64.tar.gz
 ```
+
+PowerShell can also verify a downloaded archive (this does not make a Linux/macOS binary runnable on Windows):
+
+```powershell
+Get-FileHash .\kuai-terminal-3.1-linux-x86_64.tar.gz -Algorithm SHA256
+```
+
+Only extract and install if the digest exactly matches GitHub's value for that filename. If it differs, stop and download again. [GitHub's asset digest documentation](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/).
+
+The v3.1 automatic downloader and archive installers still use their checksum inventories internally; the release checksum file is retained for compatibility. GitHub's signed `gh release verify-asset` verification requires an immutable release; v3.1 is not immutable.
 
 Extract the selected archive, enter its directory, and run its own `install.sh`. Apple Silicon example:
 
