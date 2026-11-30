@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kuai-terminal"
+version = "0.3.0"
+description = "Rotating Kuai Kuai animation rendered with terminal color blocks"
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.10"
+dependencies = []
+classifiers = ["Private :: Do Not Upload"]
+
+[project.scripts]
+kuai = "kuai_terminal.cli:entry"
+
+[project.urls]
+Homepage = "https://github.com/shanewu0907/kuai-terminal"
+Issues = "https://github.com/shanewu0907/kuai-terminal/issues"
+
+[tool.setuptools]
+packages = ["kuai_terminal"]
+license-files = ["LICENSE"]
+
+[tool.setuptools.package-data]
+kuai_terminal = ["assets/*", "assets/variants/*", "assets/variants/*/*"]
