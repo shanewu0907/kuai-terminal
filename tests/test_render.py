@@ -230,54 +230,100 @@ class RenderTest(unittest.TestCase):
 class PtyTest(unittest.TestCase):
     def play(self, *args, send=None, size=(24, 80), resizes=(), send_after=0):
         """Run in a fresh PTY; returns (output, exit code, termios before, after)."""
+        import ast
+        import errno
         import fcntl
         import pty
         import select
         import signal
         import struct
-        import subprocess
         import sys
         import tempfile
         import termios
+        import textwrap
         import time
-        master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", *size, 0, 0))
-        before = termios.tcgetattr(slave)
+        from pathlib import Path
+
         with tempfile.TemporaryDirectory() as home:
             env = {**os.environ, "TERM": "xterm-256color", "XDG_CONFIG_HOME": home,
                    "PYTHONIOENCODING": "utf-8"}
-            # new session with the PTY as controlling terminal
-            code = ("import fcntl,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);"
-                    "from kuai_terminal.cli import main;sys.exit(main(sys.argv[1:]))")
-            proc = subprocess.Popen([sys.executable, "-c", code, *args], stdin=slave, stdout=slave,
-                                    stderr=slave, env=env, start_new_session=True)
+            terminal_state = Path(home) / "termios.txt"
+            # Read termios while the child still owns the controlling terminal.
+            code = textwrap.dedent("""
+                import fcntl
+                import struct
+                import sys
+                import termios
+                from pathlib import Path
+                from kuai_terminal.cli import main
+
+                rows, cols = map(int, sys.argv[1:3])
+                fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+                before = termios.tcgetattr(0)
+                try:
+                    status = main(sys.argv[4:])
+                finally:
+                    after = termios.tcgetattr(0)
+                    Path(sys.argv[3]).write_text(repr((before, after)), encoding="utf-8")
+                sys.exit(status)
+            """)
+            argv = [sys.executable, "-c", code, *map(str, size), str(terminal_state), *args]
+            pid, master = pty.fork()
+            if pid == 0:
+                try:
+                    os.execve(sys.executable, argv, env)
+                except OSError as exc:
+                    os.write(2, f"PTY child exec failed: {exc}\n".encode())
+                    os._exit(127)
+
             started = time.monotonic()
-            data, deadline = b"", started + 15
+            data = bytearray()
+            status = None
+            master_fds = [master]
             pending = list(resizes)
             try:
-                while True:
+                while time.monotonic() - started < 15:
+                    if status is None:
+                        waited, child_status = os.waitpid(pid, os.WNOHANG)
+                        if waited:
+                            status = os.waitstatus_to_exitcode(child_status)
                     elapsed = time.monotonic() - started
-                    while pending and elapsed >= pending[0][0]:
+                    while master_fds and status is None and pending and elapsed >= pending[0][0]:
                         _, rows, cols = pending.pop(0)
-                        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
-                        proc.send_signal(signal.SIGWINCH)
-                    if select.select([master], [], [], .1)[0]:
-                        data += os.read(master, 65536)
-                        if send and "▀".encode() in data and elapsed >= send_after:
+                        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+                    if select.select(master_fds, [], [], .1 if status is None else 0)[0]:
+                        try:
+                            chunk = os.read(master, 65536)
+                        except OSError as exc:
+                            # Linux reports EIO when the last slave closes.
+                            if exc.errno != errno.EIO:
+                                raise
+                            chunk = b""
+                        if not chunk:
+                            master_fds.clear()
+                            continue
+                        data.extend(chunk)
+                        if status is None and send and "▀".encode() in data and elapsed >= send_after:
                             os.write(master, send)
                             send = None
-                    elif proc.poll() is not None:
+                    elif status is not None:
                         break
-                    if time.monotonic() > deadline:
-                        self.fail("timeout")
+                else:
+                    self.fail(f"PTY timeout: args={args!r}, exit={status!r}, output={bytes(data[-500:])!r}")
             finally:
-                if proc.poll() is None:
-                    proc.send_signal(signal.SIGKILL)
-                proc.wait()
-                after = termios.tcgetattr(slave)
+                if status is None:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    os.waitpid(pid, 0)
                 os.close(master)
-                os.close(slave)
-        return data.decode(), proc.returncode, before, after
+            self.assertTrue(
+                terminal_state.is_file(),
+                f"PTY child did not record termios: args={args!r}, exit={status!r}, output={bytes(data[-500:])!r}",
+            )
+            before, after = ast.literal_eval(terminal_state.read_text(encoding="utf-8"))
+        return data.decode(), status, before, after
 
     def test_playback_and_restore(self):
         for args, send, code in ((("--seconds-per-turn", ".3"), None, 0),

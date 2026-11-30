@@ -239,7 +239,7 @@ main() {
         fi
     else
         cp -RPp -- "$bundle_dir/app/." "$STAGE_DIR/"
-        chmod 755 -- "$STAGE_DIR/kuai"
+        chmod 755 "$STAGE_DIR/kuai"
         mv -- "$STAGE_DIR" "$target_dir"
         STAGE_DIR=""
     fi
