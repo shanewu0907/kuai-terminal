@@ -1,5 +1,15 @@
 # kuai-terminal
 
+A rotating bag of Kuai Kuai, right in your terminal.
+
+![Rotating Kuai Kuai terminal rendering preview](docs/media/rotation.gif)
+
+Original video artwork, terminal-default background, adaptive sizes, and three block-character rendering modes. No FFmpeg is required for playback.
+
+![Front, 45-degree, side and back rendering previews](docs/media/views.png)
+
+These previews reconstruct the quadrant/truecolor block cells; they are not terminal screenshots. GIF colors and playback timing may differ from live output. Font support varies by terminal.
+
 Plays Kuai Kuai animation using colored block characters on POSIX terminals (with static single-frame output on Windows).
 Download standalone Linux installers from [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases). The standalone build includes Python; source installations require Python 3.10+. The project is not published to PyPI.
 
@@ -8,6 +18,32 @@ This branch bakes multiple pre-baked dimensions directly from high-resolution cr
 Version 0.3.0 adds standalone Linux packaging to the original-video design, English CLI, persistent automatic/fixed sizing and synchronized alternate-screen animation. The printed packaging remains unchanged.
 
 ## Installation
+
+### Quick install: Linux
+
+For Linux x86_64 with glibc 2.36+, download and run the installer:
+
+```sh
+curl -fL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/tools/install-release.sh -o /tmp/kuai-install.sh
+sh /tmp/kuai-install.sh
+~/.local/bin/kuai --glyph quadrant --color truecolor
+```
+
+The script downloads v0.3.0, checks its pinned SHA-256 digest, and runs the standalone installer. No Python, sudo, shell-profile changes, or automatic startup. Pass `--prefix /your/prefix` to choose another location. Existing unrelated installations are preserved.
+
+### macOS: source installation
+
+With Homebrew already installed:
+
+```sh
+brew install pipx
+pipx install https://github.com/shanewu0907/kuai-terminal/archive/refs/tags/v0.3.0.tar.gz
+~/.local/bin/kuai --glyph quadrant --color truecolor
+```
+
+If pipx uses a custom binary directory, use the location printed by pipx. This does not require `pipx ensurepath` or editing `.zshrc`. Python is installed through the pipx/Homebrew dependency chain.
+
+The Python source is intended for POSIX terminals, but macOS installation and visual playback have not yet been verified on a Mac. The Linux binary does not run on macOS. Native Apple Silicon and Intel standalone archives require separate macOS builds and testing; no macOS binary is included in v0.3.0.
 
 ### Standalone Linux installer
 
