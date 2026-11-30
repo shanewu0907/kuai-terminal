@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kuai-terminal"
-version = "0.3.0"
+version = "3.1"
 description = "Rotating Kuai Kuai animation rendered with terminal color blocks"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}

@@ -1,0 +1,51 @@
+name: Standalone packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x86_64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test Linux in Debian 12
+        if: runner.os == 'Linux'
+        run: |
+          docker build -f tools/standalone.Dockerfile -t kuai-builder .
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work/src" -w /work/src kuai-builder sh -c '
+            python -m unittest discover -s tests -t . &&
+            python tools/build_standalone.py --output-dir dist &&
+            python tools/verify_standalone.py dist/kuai-terminal-3.1-linux-x86_64.tar.gz'
+      - name: Build and test macOS natively
+        if: runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          python -m pip install pyinstaller==6.22.3
+          python -m unittest discover -s tests -t .
+          python tools/build_standalone.py --output-dir dist
+          python tools/verify_standalone.py "dist/kuai-terminal-3.1-$TARGET.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7

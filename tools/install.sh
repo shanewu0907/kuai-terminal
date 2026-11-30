@@ -5,6 +5,7 @@ set -eu
 MIN_GLIBC="${KUAI_MIN_GLIBC:-}"
 REQUIRED_OS="Linux"
 REQUIRED_ARCH="x86_64"
+MIN_MACOS=""
 
 usage() {
     cat <<'EOF'
@@ -22,6 +23,16 @@ EOF
 die() {
     printf 'install.sh: error: %s\n' "$1" >&2
     exit 1
+}
+
+checksum() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$@"
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$@"
+    else
+        die 'sha256sum or shasum is required to verify the bundle'
+    fi
 }
 
 version_ge() {
@@ -62,6 +73,11 @@ check_platform() {
         die "unsupported platform '${os_name:-unknown} ${arch_name:-unknown}'; requires ${REQUIRED_OS} ${REQUIRED_ARCH}"
     fi
 
+    if [ "$REQUIRED_OS" = Darwin ] && [ -n "$MIN_MACOS" ]; then
+        macos_version=$(sw_vers -productVersion)
+        version_ge "$macos_version" "$MIN_MACOS" || die "macOS $macos_version is older than required minimum $MIN_MACOS"
+    fi
+
     if [ -n "$MIN_GLIBC" ]; then
         if ! command -v getconf >/dev/null 2>&1; then
             die "getconf is required to verify glibc >= ${MIN_GLIBC}"
@@ -92,10 +108,7 @@ verify_bundle() {
     grep -q '  VERSION$' "$bundle_dir/SHA256SUMS" || \
         die "SHA256SUMS does not cover VERSION"
 
-    if ! command -v sha256sum >/dev/null 2>&1; then
-        die "sha256sum is required to verify the bundle"
-    fi
-    if ! (cd "$bundle_dir" && sha256sum -c SHA256SUMS >/dev/null); then
+    if ! (cd "$bundle_dir" && checksum -c SHA256SUMS >/dev/null); then
         die "bundle checksum verification failed; archive may be corrupt"
     fi
 }
@@ -123,10 +136,12 @@ switch_symlink() {
     tmp_dir=$3
     name=$(basename -- "$link_path")
     ln -s -- "$target" "$tmp_dir/$name"
-    if mv -Tf -- "$tmp_dir/$name" "$link_path" 2>/dev/null; then
-        return 0
+    if [ "$REQUIRED_OS" = Darwin ]; then
+        # BSD mv -h replaces a destination symlink rather than following it.
+        mv -fh -- "$tmp_dir/$name" "$link_path"
+    else
+        mv -Tf -- "$tmp_dir/$name" "$link_path"
     fi
-    ln -sfn -- "$target" "$link_path"
 }
 
 main() {
@@ -218,8 +233,8 @@ main() {
         [ -d "$target_dir" ] || die "existing version is not a directory"
         # Published version directories are immutable. Reinstalling identical
         # content is safe; a changed same-version bundle must use a new version.
-        (cd "$bundle_dir/app" && find . -type f -exec sha256sum {} \;) > "$STAGE_DIR/checksums"
-        if ! (cd "$target_dir" && sha256sum -c "$STAGE_DIR/checksums" >/dev/null); then
+        (cd "$bundle_dir/app" && find . -type f | while IFS= read -r file; do checksum "$file"; done) > "$STAGE_DIR/checksums"
+        if ! (cd "$target_dir" && checksum -c "$STAGE_DIR/checksums" >/dev/null); then
             die "existing version differs; refusing to replace immutable version $version"
         fi
     else

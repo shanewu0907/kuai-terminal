@@ -11,54 +11,57 @@ Original video artwork, terminal-default background, adaptive sizes, and three b
 These previews reconstruct the quadrant/truecolor block cells; they are not terminal screenshots. GIF colors and playback timing may differ from live output. Font support varies by terminal.
 
 Plays Kuai Kuai animation using colored block characters on POSIX terminals (with static single-frame output on Windows).
-Download standalone Linux installers from [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases). The standalone build includes Python; source installations require Python 3.10+. The project is not published to PyPI.
+Download standalone Linux and macOS installers from [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases). Standalone builds include Python; source installations require Python 3.10+. The project is not published to PyPI.
 
 This branch bakes multiple pre-baked dimensions directly from high-resolution crops of the original video. During playback, it selects the largest baked size that fits and renders it 1:1 without runtime resampling. The area outside the packaging uses the terminal default background, preserving the printed 乖乖 artwork on the packaging without adding footer text.
 `--glyph auto` conservatively selects half-block characters; before specifying `quadrant` or `sextant`, ensure your terminal font supports the corresponding Unicode block glyphs. Being able to encode text does not guarantee the font has the glyphs; if encoding fails, it falls back to half-blocks.
-Version 0.3.0 adds standalone Linux packaging to the original-video design, English CLI, persistent automatic/fixed sizing and synchronized alternate-screen animation. The printed packaging remains unchanged.
+Version 3.1 provides separate Linux x86_64, macOS Apple Silicon and macOS Intel bundles, each with its own platform-checked `install.sh`.
 
 ## Installation
 
-### Quick install: Linux
+### Quick install: Linux and macOS
 
-For Linux x86_64 with glibc 2.36+, download and run the installer:
+The same download script selects the correct native bundle for your system:
 
 ```sh
-curl -fL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/tools/install-release.sh -o /tmp/kuai-install.sh
+curl -fL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/v3.1/tools/install-release.sh -o /tmp/kuai-install.sh
 sh /tmp/kuai-install.sh
 ~/.local/bin/kuai --glyph quadrant --color truecolor
 ```
 
-The script downloads v0.3.0, checks its pinned SHA-256 digest, and runs the standalone installer. No Python, sudo, shell-profile changes, or automatic startup. Pass `--prefix /your/prefix` to choose another location. Existing unrelated installations are preserved.
+The script downloads v3.1 and its release checksum list over HTTPS, verifies the selected archive, and runs its bundled installer. No Python, pipx, Homebrew, sudo, shell-profile changes, or automatic startup. Pass `--prefix /your/prefix` to choose another location. Existing unrelated installations are preserved.
 
-### macOS: source installation
+### Manual download: choose your platform
 
-With Homebrew already installed:
+| Download | Requirements |
+| --- | --- |
+| `kuai-terminal-3.1-linux-x86_64.tar.gz` | Intel/AMD Linux, glibc 2.36+ (Debian 12 / Ubuntu 24.04+) |
+| `kuai-terminal-3.1-macos-arm64.tar.gz` | Apple Silicon Mac, macOS 15+ |
+| `kuai-terminal-3.1-macos-x86_64.tar.gz` | Intel Mac, macOS 15+ |
+
+Download the matching archive and `SHA256SUMS` from [v3.1](https://github.com/shanewu0907/kuai-terminal/releases/tag/v3.1). Verify it before extraction:
 
 ```sh
-brew install pipx
-pipx install https://github.com/shanewu0907/kuai-terminal/archive/refs/tags/v0.3.0.tar.gz
-~/.local/bin/kuai --glyph quadrant --color truecolor
+# Linux
+sha256sum --ignore-missing -c SHA256SUMS
+# macOS: verify only the archive you downloaded (Apple Silicon example)
+grep '  kuai-terminal-3.1-macos-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c -
 ```
 
-If pipx uses a custom binary directory, use the location printed by pipx. This does not require `pipx ensurepath` or editing `.zshrc`. Python is installed through the pipx/Homebrew dependency chain.
-
-The Python source is intended for POSIX terminals, but macOS installation and visual playback have not yet been verified on a Mac. The Linux binary does not run on macOS. Native Apple Silicon and Intel standalone archives require separate macOS builds and testing; no macOS binary is included in v0.3.0.
-
-### Standalone Linux installer
-
-The first standalone release targets **Linux x86_64 with glibc 2.36 or newer** (Debian 12 / Ubuntu 24.04 or newer). ARM64, Alpine/musl and older glibc systems are not supported by this binary. Python and pip are not needed.
-
-Download `kuai-terminal-0.3.0-linux-x86_64.tar.gz` and the release checksums, verify the download, then:
+Extract the selected archive, enter its directory, and run its own `install.sh`. Apple Silicon example:
 
 ```sh
-tar -xzf kuai-terminal-0.3.0-linux-x86_64.tar.gz
-cd kuai-terminal-0.3.0-linux-x86_64
+tar -xzf kuai-terminal-3.1-macos-arm64.tar.gz
+cd kuai-terminal-3.1-macos-arm64
 sh ./install.sh
 ~/.local/bin/kuai
 ```
 
-The installer verifies its bundled checksum inventory and installs under `~/.local` (or `sh ./install.sh --prefix /your/prefix`). It preserves settings and does not modify `.bashrc`, `.profile` or other shell startup files. If a pipx or unrelated `kuai` command already occupies the target path, installation stops instead of overwriting it; choose a separate prefix or deliberately remove the old installation first. Add the selected `bin` directory to your PATH yourself if needed.
+For Linux or Intel Mac, substitute that platform's filename and directory. Every installer checks the OS, CPU architecture, minimum OS/library version and bundled checksums. Linux ARM64, Alpine/musl and older systems are not supported by these binaries.
+
+The installer installs under `~/.local` (or `sh ./install.sh --prefix /your/prefix`). It preserves settings and does not modify `.bashrc`, `.zshrc`, `.profile` or other shell startup files. If a pipx or unrelated `kuai` command already occupies the target path, installation stops; choose a separate prefix or deliberately remove the old installation first. Use `~/.local/bin/kuai` directly if it is not on your PATH.
+
+macOS binaries use ad-hoc signing and are not Apple-notarized. GitHub Actions validates native installation and terminal output; this does not verify Gatekeeper behavior after a browser download or font appearance in your terminal.
 
 Update checking is not implemented in this release. Download a newer installer from Releases and run it to update an installation managed by this installer. Previous version directories are retained.
 
@@ -157,7 +160,14 @@ docker run --rm --user "$(id -u):$(id -g)" \
   python tools/build_standalone.py --output-dir /work/src/dist
 ```
 
-The build produces a standalone archive and a matching source archive. Distribution-specific third-party license notices are included in the binary archive. Source archives use an explicit whitelist and exclude Git history and machine-specific verification logs.
+On macOS 15+, build on the target CPU architecture:
+
+```sh
+python3 -m pip install pyinstaller==6.22.3
+MACOSX_DEPLOYMENT_TARGET=15.0 python3 tools/build_standalone.py --output-dir dist
+```
+
+The `Standalone packages` GitHub Actions workflow builds and tests all three native targets. Each build produces a standalone archive and a matching source archive. Distribution-specific third-party license notices are included in Linux bundles. Source archives use an explicit whitelist and exclude Git history and machine-specific verification logs.
 
 ```sh
 python3 -m unittest discover -s tests -t .

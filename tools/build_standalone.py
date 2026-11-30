@@ -1,4 +1,4 @@
-"""Build standalone Linux x86_64 release and matching source archives."""
+"""Build native Linux/macOS standalone releases and matching source archives."""
 from __future__ import annotations
 
 import argparse
@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import importlib.util
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -20,6 +21,20 @@ SOURCE_DIRS = ("kuai_terminal", "tests", "tools")
 EXCLUDED_DIR_NAMES = {"__pycache__"}
 EXCLUDED_SUFFIXES = (".pyc", ".pyo")
 DEFAULT_ARCH = "linux-x86_64"
+
+
+def build_platform(system=None, machine=None):
+    system = sys.platform if system is None else system
+    machine = platform.machine() if machine is None else machine
+    targets = {
+        ("linux", "x86_64"): ("linux-x86_64", "Linux", "x86_64"),
+        ("darwin", "arm64"): ("macos-arm64", "Darwin", "arm64"),
+        ("darwin", "x86_64"): ("macos-x86_64", "Darwin", "x86_64"),
+    }
+    try:
+        return targets[system, machine]
+    except KeyError:
+        raise RuntimeError(f"Unsupported standalone build platform: {system} {machine}") from None
 
 
 def read_project_version(pyproject_path: Path) -> str:
@@ -66,13 +81,16 @@ def detect_build_glibc() -> str:
     return version
 
 
-def render_install_script(template_path: Path, min_glibc: str) -> str:
-    """Inject the build-host minimum glibc version into install.sh."""
+def render_install_script(template_path: Path, min_glibc: str, system="Linux", machine="x86_64", min_macos="") -> str:
+    """Bake platform and minimum runtime versions into each bundle installer."""
     text = template_path.read_text(encoding="utf-8").replace("\r\n", "\n")
     marker = 'MIN_GLIBC="${KUAI_MIN_GLIBC:-}"'
     if marker not in text:
         raise ValueError(f"Expected {marker!r} placeholder in {template_path}")
-    return text.replace(marker, f'MIN_GLIBC="${{KUAI_MIN_GLIBC:-{min_glibc}}}"', 1)
+    text = text.replace(marker, f'MIN_GLIBC="${{KUAI_MIN_GLIBC:-{min_glibc}}}"', 1)
+    return (text.replace('REQUIRED_OS="Linux"', f'REQUIRED_OS="{system}"', 1)
+            .replace('REQUIRED_ARCH="x86_64"', f'REQUIRED_ARCH="{machine}"', 1)
+            .replace('MIN_MACOS=""', f'MIN_MACOS="{min_macos}"', 1))
 
 
 def compute_sha256sums(bundle_root: Path) -> str:
@@ -224,6 +242,8 @@ def run_pyinstaller(project_root: Path, task_dir: Path) -> Path:
         str(spec_dir),
         str(entry_script),
     ]
+    if sys.platform == "darwin":
+        cmd[3:3] = ["--target-arch", platform.machine()]
     subprocess.run(cmd, check=True)
 
     app_dir = dist_dir / "kuai"
@@ -239,12 +259,15 @@ def stage_release_bundle(
     version: str,
     min_glibc: str,
     include_distro_notices: bool = True,
+    system="Linux",
+    machine="x86_64",
+    min_macos="",
 ) -> Path:
     """Populate the release directory layout and write SHA256SUMS."""
     bundle_root.mkdir(parents=True, exist_ok=True)
     shutil.copytree(app_dir, bundle_root / "app", symlinks=True)
 
-    install_text = render_install_script(project_root / "tools" / "install.sh", min_glibc)
+    install_text = render_install_script(project_root / "tools" / "install.sh", min_glibc, system, machine, min_macos)
     install_dest = bundle_root / "install.sh"
     install_dest.write_bytes(install_text.encode("utf-8"))
     install_dest.chmod(0o755)
@@ -315,10 +338,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.source_only:
         return 0
 
-    if sys.platform != "linux" or os.uname().machine != "x86_64":
-        raise RuntimeError("Standalone binary builds require Linux x86_64")
-
-    min_glibc = args.min_glibc or detect_build_glibc()
+    target, system, machine = build_platform()
+    min_glibc = (args.min_glibc or detect_build_glibc()) if system == "Linux" else ""
+    # Match the macOS runners used for native build and runtime verification.
+    min_macos = "15.0" if system == "Darwin" else ""
     if args.work_dir is not None:
         task_dir = args.work_dir.resolve()
         task_dir.mkdir(parents=True, exist_ok=True)
@@ -329,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         app_dir = run_pyinstaller(project_root, task_dir)
-        bundle_name = f"kuai-terminal-{version}-{DEFAULT_ARCH}"
+        bundle_name = f"kuai-terminal-{version}-{target}"
         bundle_root = stage_release_bundle(
             project_root=project_root,
             app_dir=app_dir,
@@ -337,6 +360,9 @@ def main(argv: list[str] | None = None) -> int:
             version=version,
             min_glibc=min_glibc,
             include_distro_notices=not args.no_distro_notices,
+            system=system,
+            machine=machine,
+            min_macos=min_macos,
         )
         release_archive = pack_release_archive(bundle_root, output_dir)
         print(f"Built release archive: {release_archive}")

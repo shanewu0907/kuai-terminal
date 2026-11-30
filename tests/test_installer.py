@@ -42,12 +42,26 @@ class BuildStandaloneTest(unittest.TestCase):
 
     def test_reads_pyproject_version(self):
         version = self.build.read_project_version(REPO_ROOT / "pyproject.toml")
-        self.assertRegex(version, r"^\d+\.\d+\.\d+")
+        self.assertRegex(version, r"^\d+\.\d+(?:\.\d+)?$")
 
         with tempfile.TemporaryDirectory() as tmp:
             pp = Path(tmp) / "pyproject.toml"
             pp.write_text('[project]\nname = "kuai-terminal"\nversion = "0.3.0"\n', encoding="utf-8")
             self.assertEqual(self.build.read_project_version(pp), "0.3.0")
+
+    def test_build_platform_selects_supported_release_targets(self):
+        for host_system, machine, target in (
+            ("linux", "x86_64", ("linux-x86_64", "Linux", "x86_64")),
+            ("darwin", "arm64", ("macos-arm64", "Darwin", "arm64")),
+            ("darwin", "x86_64", ("macos-x86_64", "Darwin", "x86_64")),
+        ):
+            with self.subTest(host_system=host_system, machine=machine):
+                self.assertEqual(self.build.build_platform(host_system, machine), target)
+
+        for host_system, machine in (("linux", "aarch64"), ("win32", "x86_64")):
+            with self.subTest(host_system=host_system, machine=machine):
+                with self.assertRaises(RuntimeError):
+                    self.build.build_platform(host_system, machine)
 
     def test_source_archive_respects_whitelist_and_excludes_extras(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,6 +127,8 @@ class BuildStandaloneTest(unittest.TestCase):
 
             staged_install = (bundle_root / "install.sh").read_text(encoding="utf-8")
             self.assertIn('MIN_GLIBC="${KUAI_MIN_GLIBC:-2.36}"', staged_install)
+            self.assertIn('REQUIRED_OS="Linux"', staged_install)
+            self.assertIn('REQUIRED_ARCH="x86_64"', staged_install)
 
             sums_text = (bundle_root / "SHA256SUMS").read_text(encoding="utf-8")
             self.assertIn("  app/kuai\n", sums_text)
@@ -121,9 +137,41 @@ class BuildStandaloneTest(unittest.TestCase):
             self.assertNotIn("SHA256SUMS", sums_text)
             self.assertNotIn(str(tmp_path), sums_text)
 
+    def test_stage_macos_release_bundle_injects_platform_requirements(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_dir = root / "kuai"
+            app_dir.mkdir()
+            (app_dir / "kuai").write_text("#!/bin/sh\necho fake\n", encoding="utf-8")
+
+            for machine in ("arm64", "x86_64"):
+                with self.subTest(machine=machine):
+                    bundle_root = root / f"kuai-terminal-3.1-macos-{machine}"
+                    self.build.stage_release_bundle(
+                        project_root=REPO_ROOT,
+                        app_dir=app_dir,
+                        bundle_root=bundle_root,
+                        version="3.1",
+                        min_glibc="",
+                        include_distro_notices=False,
+                        system="Darwin",
+                        machine=machine,
+                        min_macos="14.0",
+                    )
+                    staged_install = (bundle_root / "install.sh").read_text(encoding="utf-8")
+                    self.assertIn('REQUIRED_OS="Darwin"', staged_install)
+                    self.assertIn(f'REQUIRED_ARCH="{machine}"', staged_install)
+                    self.assertIn('MIN_MACOS="14.0"', staged_install)
+                    self.assertIn('MIN_GLIBC="${KUAI_MIN_GLIBC:-}"', staged_install)
+                    self.assertEqual((bundle_root / "VERSION").read_text(encoding="utf-8"), "3.1\n")
+
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("sh"), "POSIX sh required for install.sh tests")
 class InstallerPosixTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.build = _load_build_module()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -134,7 +182,9 @@ class InstallerPosixTest(unittest.TestCase):
         self.shim_bin.mkdir()
         self._set_platform_shims("Linux", "x86_64", "glibc 2.36")
 
-    def _set_platform_shims(self, os_name: str, arch_name: str, glibc_line: str | None) -> None:
+    def _set_platform_shims(
+        self, os_name: str, arch_name: str, glibc_line: str | None, macos_version: str = ""
+    ) -> None:
         uname = self.shim_bin / "uname"
         uname.write_text(
             f'#!/bin/sh\nif [ "$1" = "-s" ]; then printf "%s\\n" "{os_name}"; '
@@ -155,7 +205,32 @@ class InstallerPosixTest(unittest.TestCase):
             )
         getconf.chmod(0o755)
 
-    def _make_bundle(self, bundle_dir: Path, version: str = "0.3.0") -> Path:
+        sw_vers = self.shim_bin / "sw_vers"
+        sw_vers.write_text(
+            f'#!/bin/sh\nif [ "$1" = "-productVersion" ]; then printf "%s\\n" "{macos_version}"; '
+            'else exit 1; fi\n',
+            encoding="utf-8",
+        )
+        sw_vers.chmod(0o755)
+
+        mv = self.shim_bin / "mv"
+        native_mv_flag = "-fh" if sys.platform == "darwin" else "-Tf"
+        target_mv_flag = "-fh" if os_name == "Darwin" else "-Tf"
+        if native_mv_flag != target_mv_flag:
+            mv.write_text(
+                f'#!/bin/sh\nif [ "$1" = "{target_mv_flag}" ]; then '
+                f'shift; set -- "{native_mv_flag}" "$@"; fi\n'
+                f'exec "{shutil.which("mv")}" "$@"\n',
+                encoding="utf-8",
+            )
+            mv.chmod(0o755)
+        else:
+            mv.unlink(missing_ok=True)
+
+    def _make_bundle(
+        self, bundle_dir: Path, version: str = "0.3.0",
+        *, system: str = "Linux", machine: str = "x86_64", min_macos: str = "",
+    ) -> Path:
         (bundle_dir / "app" / "_internal").mkdir(parents=True, exist_ok=True)
         exe = bundle_dir / "app" / "kuai"
         exe.write_text(
@@ -167,19 +242,26 @@ class InstallerPosixTest(unittest.TestCase):
         shutil.copy2(REPO_ROOT / "LICENSE", bundle_dir / "LICENSE")
         shutil.copy2(REPO_ROOT / "README.md", bundle_dir / "README.md")
         (bundle_dir / "VERSION").write_text(f"{version}\n", encoding="utf-8")
-        shutil.copy2(INSTALL_SH, bundle_dir / "install.sh")
-        (bundle_dir / "install.sh").chmod(0o755)
+        installer = bundle_dir / "install.sh"
+        installer.write_text(
+            self.build.render_install_script(
+                INSTALL_SH, "", system=system, machine=machine, min_macos=min_macos
+            ),
+            encoding="utf-8",
+        )
+        installer.chmod(0o755)
         _write_sha256sums(bundle_dir)
         return bundle_dir
 
     def _run_install(self, bundle_dir: Path, args: list[str] | None = None,
-                     home: Path | None = None, min_glibc: str = "2.36") -> subprocess.CompletedProcess:
+                     home: Path | None = None, min_glibc: str = "2.36",
+                     command_path: str | None = None) -> subprocess.CompletedProcess:
         env = dict(os.environ)
         env["HOME"] = str(home or self.home)
-        env["PATH"] = f"{self.shim_bin}:{env.get('PATH', '/usr/bin:/bin')}"
+        env["PATH"] = f"{self.shim_bin}:{command_path or env.get('PATH', '/usr/bin:/bin')}"
         env["KUAI_MIN_GLIBC"] = min_glibc
         return subprocess.run(
-            ["sh", str(bundle_dir / "install.sh"), *(args or [])],
+            [shutil.which("sh"), str(bundle_dir / "install.sh"), *(args or [])],
             env=env,
             capture_output=True,
             text=True,
@@ -288,6 +370,59 @@ class InstallerPosixTest(unittest.TestCase):
         self.assertNotEqual(res_glibc.returncode, 0)
         self.assertIn("2.36", res_glibc.stderr)
         self.assertFalse(prefix.exists())
+
+    def test_macos_bundles_install_on_their_matching_architecture(self):
+        for machine in ("arm64", "x86_64"):
+            with self.subTest(machine=machine):
+                self._set_platform_shims("Darwin", machine, None, "14.0")
+                bundle = self._make_bundle(
+                    self.root / f"bundle-{machine}", "3.1",
+                    system="Darwin", machine=machine, min_macos="14.0",
+                )
+                prefix = self.root / f"prefix-{machine}"
+                for _ in range(2):
+                    result = self._run_install(bundle, ["--prefix", str(prefix)], min_glibc="")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
+                run = subprocess.run(
+                    [str(prefix / "bin" / "kuai"), "--version"], capture_output=True, text=True
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout.strip(), "kuai-3.1 --version")
+
+    @unittest.skipUnless(shutil.which("shasum"), "shasum required to verify checksum fallback")
+    def test_installs_and_reinstalls_with_shasum_fallback(self):
+        command_dir = self.root / "commands"
+        command_dir.mkdir()
+        for command in (
+            "basename", "chmod", "cp", "dirname", "find", "grep", "ln", "mkdir",
+            "mktemp", "mv", "readlink", "rm", "shasum", "tr",
+        ):
+            (command_dir / command).symlink_to(shutil.which(command))
+
+        bundle = self._make_bundle(self.root / "bundle")
+        for _ in range(2):
+            result = self._run_install(bundle, command_path=str(command_dir))
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_macos_bundle_rejects_wrong_platform_and_older_macos(self):
+        bundle = self._make_bundle(
+            self.root / "macos-bundle", "3.1",
+            system="Darwin", machine="arm64", min_macos="14.0",
+        )
+        prefix = self.root / "unsupported-prefix"
+
+        for system, machine, macos_version, expected in (
+            ("Linux", "x86_64", "", "Darwin arm64"),
+            ("Darwin", "x86_64", "14.0", "Darwin arm64"),
+            ("Darwin", "arm64", "13.6.9", "14.0"),
+        ):
+            with self.subTest(system=system, machine=machine, macos_version=macos_version):
+                self._set_platform_shims(system, machine, None, macos_version)
+                result = self._run_install(bundle, ["--prefix", str(prefix)], min_glibc="")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
+                self.assertFalse(prefix.exists())
 
     def test_paths_with_spaces(self):
         spaced_home = self.root / "home with spaces"
