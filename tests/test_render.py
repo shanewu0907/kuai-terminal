@@ -323,6 +323,12 @@ class PtyTest(unittest.TestCase):
                 f"PTY child did not record termios: args={args!r}, exit={status!r}, output={bytes(data[-500:])!r}",
             )
             before, after = ast.literal_eval(terminal_state.read_text(encoding="utf-8"))
+            if sys.platform == "darwin":
+                # XNU sets PENDIN when ICANON is restored; it is kernel input
+                # state, not a user terminal setting left changed by playback.
+                # https://github.com/apple/darwin-xnu/blob/main/bsd/kern/tty.c
+                before[3] &= ~termios.PENDIN
+                after[3] &= ~termios.PENDIN
         return data.decode(), status, before, after
 
     def test_playback_and_restore(self):
