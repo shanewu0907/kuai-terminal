@@ -1,6 +1,10 @@
+/target/
+/reference/
 __pycache__/
-*.py[cod]
-*.egg-info/
-build/
-dist/
-verification/*.ansi
+/dist/
+/SPEC.md
+*.pyc
+*.pem
+*.key
+*.gpg
+.env

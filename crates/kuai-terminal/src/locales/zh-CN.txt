@@ -1,0 +1,19 @@
+用法：kuai [命令] [选项]    按任意键停止
+  cfg  configure             修改默认值
+  in   install-hook          安装启动播放区块
+  rm   uninstall-hook        移除启动播放区块
+  -b, --tint COLOR           包装颜色 green / yellow / red / gray
+  -c, --color MODE           终端颜色 auto / truecolor / 256 / mono
+  -g, --glyph MODE           字符 auto / half / quadrant / sextant
+  -s, --seconds-per-turn SEC 每圈秒数 0.1–3600
+  -l, --loops N              圈数 0–1000000，0 无限循环
+  -H, --height ROWS          高度 2–500 或 auto
+  -m, --size-mode MODE       尺寸 auto / fixed
+  -i, --info  -I, --no-info  显示 / 隐藏系统信息
+  -k, --keep  -C, --clear    保留 / 清除正面图
+  -S, --static               仅显示正面图
+  -p, --shell SHELL          启动时使用的 shell bash / zsh
+  -L, --lang LANG            界面语言 auto / zh-TW / zh-CN / en / ja / ko
+  -v, --version              显示版本
+  -h, --help                 显示帮助
+示例 kuai -b red -c truecolor    kuai -L zh-TW -h

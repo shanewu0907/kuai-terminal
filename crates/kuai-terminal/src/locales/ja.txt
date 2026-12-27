@@ -1,0 +1,19 @@
+使い方：kuai [コマンド] [オプション]    任意のキーで停止
+  cfg  configure             既定値を編集
+  in   install-hook          起動ブロックを追加
+  rm   uninstall-hook        起動ブロックを削除
+  -b, --tint COLOR           袋の色 green / yellow / red / gray
+  -c, --color MODE           端末の色 auto / truecolor / 256 / mono
+  -g, --glyph MODE           文字 auto / half / quadrant / sextant
+  -s, --seconds-per-turn SEC 1 回転の秒数 0.1–3600
+  -l, --loops N              回転数 0–1000000（0 で無限ループ）
+  -H, --height ROWS          高さ 2–500 または auto
+  -m, --size-mode MODE       サイズ auto / fixed
+  -i, --info  -I, --no-info  システム情報を表示 / 非表示
+  -k, --keep  -C, --clear    正面画像を残す / 消去
+  -S, --static               正面画像のみ表示
+  -p, --shell SHELL          起動シェル bash / zsh
+  -L, --lang LANG            表示言語 auto / zh-TW / zh-CN / en / ja / ko
+  -v, --version              バージョンを表示
+  -h, --help                 ヘルプを表示
+使用例 kuai -b red -c truecolor    kuai -L zh-TW -h

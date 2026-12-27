@@ -1,0 +1,19 @@
+[package]
+name = "kuai-terminal"
+version = "3.2.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "kuai"
+path = "src/main.rs"
+
+[dependencies]
+kuai-render = { path = "../kuai-render" }
+serde_json = "1"
+sha2 = "0.10"
+unicode-width = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -1,0 +1,72 @@
+name: Signed APT archive
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: apt-pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'shanewu0907/apt' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.fetch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check key expiry
+        env:
+          SIGNER: ${{ vars.APT_SIGNER }}
+        run: bash check-key.sh
+      - id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 prepare.py
+      - if: steps.fetch.outputs.changed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils
+          bash index.sh
+      - uses: actions/upload-artifact@v6
+        if: steps.fetch.outputs.changed == 'true'
+        with:
+          name: unsigned
+          path: site
+          if-no-files-found: error
+  sign:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    environment: apt-signing
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: unsigned
+          path: site
+      - name: Sign and verify both metadata formats
+        env:
+          SIGNER: ${{ vars.APT_SIGNER }}
+          SUBKEY: ${{ secrets.APT_SIGNING_SUBKEY_B64 }}
+        run: bash sign.sh
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

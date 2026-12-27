@@ -1,0 +1,116 @@
+name: Native packages
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft after all checks pass on main
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, platform: linux-x86_64, target: x86_64-unknown-linux-musl}
+          - {runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-musl}
+          - {runner: macos-15-intel, platform: macos-x86_64, target: x86_64-apple-darwin}
+          - {runner: macos-15, platform: macos-arm64, target: aarch64-apple-darwin}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build and test the shipping target
+        run: |
+          rustup target add "$CARGO_BUILD_TARGET"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$GITHUB_WORKSPACE=/src"
+          cargo test --release --workspace --locked
+          cargo build --release --locked --bin kuai
+          exe="target/$CARGO_BUILD_TARGET/release/kuai"
+          python tools/cli_smoke.py "$exe"
+          if [ "$RUNNER_OS" = Linux ]; then
+            readelf -d "$exe" > dynamic.txt
+            ! grep -q NEEDED dynamic.txt || exit 1
+            python tools/linux_pty.py "$exe"
+          fi
+          "$exe" --benchmark > "$PLATFORM.json"
+          python -m json.tool "$PLATFORM.json"
+          python - "$PLATFORM.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              m = json.load(stream)
+          assert m["frames"] > 0 and m["bytes"] > 0
+          assert 0 < m["decoded_bytes"] <= m["cache_limit_bytes"]
+          assert m["fps_limit"] <= 30 and m["cpu_target_percent"] == 10
+          PY
+      - name: Verify packaged files and isolated install
+        run: |
+          python packaging/package.py "$PLATFORM" --output-dir out
+          cd out
+          shasum -a 256 -c SHA256SUMS
+          tar -xzf *.tar.gz
+          PREFIX="$RUNNER_TEMP/test" sh kuai-terminal-*/install.sh
+          cmp "$RUNNER_TEMP/test/bin/kuai" "../target/$CARGO_BUILD_TARGET/release/kuai"
+          "$RUNNER_TEMP/test/bin/kuai" --help
+          if [ "$RUNNER_OS" = Linux ]; then
+            dpkg-deb --info *.deb
+            dpkg-deb --extract *.deb "$RUNNER_TEMP/deb"
+            cmp "$RUNNER_TEMP/deb/usr/bin/kuai" "$RUNNER_TEMP/test/bin/kuai"
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            out/*.tar.gz
+            out/*.deb
+            out/SHA256SUMS
+            ${{ matrix.platform }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    if: inputs.draft && github.ref == 'refs/heads/main' && github.repository == 'shanewu0907/kuai-terminal'
+    needs: native
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: builds
+      - name: Collect verified release assets
+        run: |
+          mkdir assets-out
+          for platform in linux-x86_64 linux-arm64 macos-x86_64 macos-arm64; do
+            (cd "builds/$platform/out" && sha256sum -c SHA256SUMS)
+            cp "builds/$platform/out/"*.tar.gz assets-out/
+            if [[ $platform == linux-* ]]; then cp "builds/$platform/out/"*.deb assets-out/; fi
+          done
+          (cd assets-out && sha256sum *.tar.gz *.deb > SHA256SUMS)
+      - name: Create unpublished release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/kuai-terminal/Cargo.toml", "rb"))["package"]["version"])')
+          flags=()
+          if [[ $version == *-beta.* ]]; then flags+=(--prerelease); fi
+          gh release create "v$version" --draft "${flags[@]}" --target "$GITHUB_SHA" \
+            --title "kuai-terminal $version" --generate-notes --notes-file packaging/notes.md assets-out/*

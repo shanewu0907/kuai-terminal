@@ -1,0 +1,19 @@
+Usage: kuai [command] [options]    Press any key to stop
+  cfg  configure             Edit defaults
+  in   install-hook          Install the startup block
+  rm   uninstall-hook        Remove the startup block
+  -b, --tint COLOR           Bag color: green / yellow / red / gray
+  -c, --color MODE           Terminal colors: auto / truecolor / 256 / mono
+  -g, --glyph MODE           Characters: auto / half / quadrant / sextant
+  -s, --seconds-per-turn SEC Seconds per turn (0.1-3600)
+  -l, --loops N              Turns (0-1000000, 0 for unlimited)
+  -H, --height ROWS          Height: 2-500 or auto
+  -m, --size-mode MODE       Size: auto / fixed
+  -i, --info  -I, --no-info  Show / hide system info
+  -k, --keep  -C, --clear    Keep / clear the front frame
+  -S, --static               Show only the front frame
+  -p, --shell SHELL          Startup shell: bash / zsh
+  -L, --lang LANG            Language: auto / zh-TW / zh-CN / en / ja / ko
+  -v, --version              Show version
+  -h, --help                 Show help
+Examples: kuai -b red -c truecolor    kuai -L zh-TW -h

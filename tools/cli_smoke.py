@@ -1,0 +1,82 @@
+"""Exercise the packaged CLI with disposable user directories and no live profiles."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+exe = Path(sys.argv[1]).resolve(strict=True)
+with tempfile.TemporaryDirectory() as root:
+    home = Path(root)
+    env = dict(os.environ, HOME=root, USERPROFILE=root, XDG_CONFIG_HOME=str(home/"config"),
+               XDG_STATE_HOME=str(home/"state"), ZDOTDIR=root, SHELL="/bin/bash",
+               LC_ALL="en_US.UTF-8", KUAI_LANG="")
+
+    def run(*args, code=0, extra=None):
+        r = subprocess.run([exe, *args], env={**env, **(extra or {})}, cwd=root, input=b"",
+                           capture_output=True, timeout=15)
+        assert r.returncode == code, (args, r.returncode, r.stdout, r.stderr)
+        return r.stdout.decode().strip()
+
+    for system, language in [("zh_TW.UTF-8","zh-TW"),("zh_CN","zh-CN"),("ko_KR","ko"),
+                             ("ja_JP","ja"),("de_DE","en")]:
+        text = run("-h",extra={"LC_ALL":system})
+        assert text == run("--lang",language,"--help") and "--max-memory" in text
+    assert len({run("-h","-L",lang) for lang in ("zh-TW","zh-CN","ko","ja","en")}) == 5
+    run("-b","red","-L","ja","--save","--fps","15","--max-cpu","8","--max-memory","16")
+    assert run("-h") == run("-L","ja","-h")
+    assert run("-h",extra={"KUAI_LANG":"ko"}) == run("-L","ko","-h")
+    assert run("conf","g","tint") == "red"
+    run("ps","s","quiet")
+    assert run("preset","list") == "quiet"
+    run("config","set","height","34")
+    assert run("config","get","size_mode") == "fixed"
+    run("config","export","output.json")
+    run("conf","r")
+    run("config","import","output.json")
+    assert run("conf","g","height") == "34"
+    run("preset","load","quiet")
+    assert run("conf","g","height") == "null"
+    run("ps","d","quiet")
+    assert run("ps","l") == ""
+    run("ps","s","../config",code=1)
+    run("config","set","fps","31",code=1)
+    run("conf","i","missing.json",code=1)
+    assert run("conf","g","fps") == "15"
+    run("-L","auto","-w")
+    assert run("conf","g","lang") == "auto"
+    metrics = json.loads(run("--benchmark"))
+    assert metrics["frames"] > 0 and metrics["bytes"] > 0
+    assert metrics["fps_limit"] == 15 and metrics["cache_limit_bytes"] == 16*1024**2
+    assert run("--startup") == ""
+    print("5 locales, settings, presets, benchmark, startup OK")
+
+    entry = home/".local/bin/kuai"
+    entry.parent.mkdir(parents=True)
+    legacy = home/"old-venv-entry"
+    legacy.write_bytes(b"previous version")
+    if os.name == "posix":
+        entry.symlink_to("../../old-venv-entry")
+    else:
+        entry.write_bytes(legacy.read_bytes())
+    rc = home/".bashrc"
+    original = b"# old\n# >>> kuai-terminal >>>\nold --startup\n# <<< kuai-terminal <<<\n# end"
+    rc.write_bytes(original)
+    cfg = home/"config/kuai-terminal/config.json"
+    before = cfg.read_bytes()
+    check = json.loads(run("migrate","--check","-p","bash"))
+    assert Path(check["entry"]) == entry and rc.read_bytes() == original
+    run("mg","-p","bash")
+    assert entry.read_bytes() == exe.read_bytes() and b"old --startup" not in rc.read_bytes()
+    installed = rc.read_bytes()
+    rc.write_bytes(installed+b"\n# changed")
+    run("mg","-u",code=1)
+    assert rc.read_bytes().endswith(b"# changed")
+    rc.write_bytes(installed)
+    run("migrate","--undo")
+    assert entry.read_bytes() == legacy.read_bytes() and rc.read_bytes() == original
+    assert cfg.read_bytes() == before
+    if os.name == "posix":
+        assert entry.is_symlink() and os.readlink(entry) == "../../old-venv-entry"
+    print("Migration, change detection, rollback and config preservation OK")

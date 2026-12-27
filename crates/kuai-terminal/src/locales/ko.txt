@@ -1,0 +1,19 @@
+사용법: kuai [명령] [옵션]    아무 키나 눌러 중지
+  cfg  configure             기본값 수정
+  in   install-hook          시작 블록 설치
+  rm   uninstall-hook        시작 블록 제거
+  -b, --tint COLOR           포장 색상 green / yellow / red / gray
+  -c, --color MODE           터미널 색상 auto / truecolor / 256 / mono
+  -g, --glyph MODE           문자 auto / half / quadrant / sextant
+  -s, --seconds-per-turn SEC 한 바퀴당 시간(초) 0.1–3600
+  -l, --loops N              회전 횟수 0–1000000(0은 무한 반복)
+  -H, --height ROWS          높이 2–500 또는 auto
+  -m, --size-mode MODE       크기 auto / fixed
+  -i, --info  -I, --no-info  시스템 정보 표시 / 숨기기
+  -k, --keep  -C, --clear    정면 이미지 유지 / 지우기
+  -S, --static               정면 이미지만 표시
+  -p, --shell SHELL          시작 셸 bash / zsh
+  -L, --lang LANG            표시 언어 auto / zh-TW / zh-CN / en / ja / ko
+  -v, --version              버전 표시
+  -h, --help                 도움말 표시
+예시 kuai -b red -c truecolor    kuai -L zh-TW -h

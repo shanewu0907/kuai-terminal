@@ -1,198 +1,132 @@
 # kuai-terminal
 
-A rotating bag of Kuai Kuai, right in your terminal.
+[繁體中文](README.zh-TW.md) · [Release checklist](docs/RELEASE.md) · [CLI reference](#commands)
 
-![Rotating Kuai Kuai terminal rendering preview](docs/media/rotation.gif)
+![Stars](https://img.shields.io/github/stars/shanewu0907/kuai-terminal)
+![Downloads](https://img.shields.io/github/downloads/shanewu0907/kuai-terminal/total)
+![Latest public release](https://img.shields.io/github/v/release/shanewu0907/kuai-terminal)
+![Code license](https://img.shields.io/badge/code-GPL--3.0--or--later-blue)
 
-Original video artwork, terminal-default background, adaptive sizes, and three block-character rendering modes. No FFmpeg is required for playback.
+A spinning green bag of Kuai Kuai for your terminal. In Taiwan, people sometimes put this snack next to a server as a wish that it will “behave.” Run `kuai` to give your shell the same good-luck charm. Press any key to get back to work.
 
-![Front, 45-degree, side and back rendering previews](docs/media/views.png)
+![Rotation preview from the original artwork](docs/media/rotation.gif)
 
-These previews reconstruct the quadrant/truecolor block cells; they are not terminal screenshots. GIF colors and playback timing may differ from live output. Font support varies by terminal.
+**3.2.0** targets Linux x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS. The signed APT feed is a separate rollout.
 
-Plays Kuai Kuai animation using colored block characters on POSIX terminals (with static single-frame output on Windows).
-Download standalone Linux and macOS installers from [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases). Standalone builds include Python; source installations require Python 3.10+. The project is not published to PyPI.
+## Try it
 
-This branch bakes multiple pre-baked dimensions directly from high-resolution crops of the original video. During playback, it selects the largest baked size that fits and renders it 1:1 without runtime resampling. The area outside the packaging uses the terminal default background, preserving the printed 乖乖 artwork on the packaging without adding footer text.
-`--glyph auto` conservatively selects half-block characters; before specifying `quadrant` or `sextant`, ensure your terminal font supports the corresponding Unicode block glyphs. Being able to encode text does not guarantee the font has the glyphs; if encoding fails, it falls back to half-blocks.
-Version 3.1 provides separate Linux x86_64, macOS Apple Silicon and macOS Intel bundles, each with its own platform-checked `install.sh`.
-
-## Installation
-
-### Quick install: Linux and macOS
-
-The same download script selects the correct native bundle for your system:
+With a current stable Rust toolchain, run this from the source root.
 
 ```sh
-curl -fL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/v3.1/tools/install-release.sh -o /tmp/kuai-install.sh
-sh /tmp/kuai-install.sh
-~/.local/bin/kuai --glyph quadrant --color truecolor
+cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-The script downloads v3.1 and its release checksum list over HTTPS, verifies the selected archive, and runs its bundled installer. No Python, pipx, Homebrew, sudo, shell-profile changes, or automatic startup. Pass `--prefix /your/prefix` to choose another location. Existing unrelated installations are preserved.
+For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. On Debian or Ubuntu you can instead run `sudo apt install ./kuai_3.2.0_amd64.deb` or use the arm64 file. A local .deb alone does not enroll the system in an update feed. See [signed repository setup](packaging/apt-repo/README.md) when the feed is available.
 
-### Manual download: choose your platform
-
-| Download | Requirements |
-| --- | --- |
-| `kuai-terminal-3.1-linux-x86_64.tar.gz` | Intel/AMD Linux, glibc 2.36+ (Debian 12 / Ubuntu 24.04+) |
-| `kuai-terminal-3.1-macos-arm64.tar.gz` | Apple Silicon Mac, macOS 15+ |
-| `kuai-terminal-3.1-macos-x86_64.tar.gz` | Intel Mac, macOS 15+ |
-
-Download the matching archive from [v3.1](https://github.com/shanewu0907/kuai-terminal/releases/tag/v3.1). You do not need to download a separate checksum file for manual verification. GitHub automatically displays a `sha256:...` digest next to each uploaded asset. Calculate the downloaded file's digest and compare all 64 hexadecimal characters (letter case does not matter):
+For an existing user installation, run the **new** executable from its extracted directory. First inspect the paths and hashes.
 
 ```sh
-# Linux
-sha256sum kuai-terminal-3.1-linux-x86_64.tar.gz
-# macOS (Apple Silicon example; substitute macos-x86_64 for Intel)
-shasum -a 256 kuai-terminal-3.1-macos-arm64.tar.gz
+./kuai migrate --check -p bash
+./kuai migrate -p bash
 ```
 
-PowerShell can also verify a downloaded archive (this does not make a Linux/macOS binary runnable on Windows):
+Migration handles an existing `~/.local/bin/kuai` file or pipx link and only replaces an existing marked hook for the selected shell. It keeps the Python environment, settings and a rollback copy under `~/.local/bin/.kuai-migration`. Run `kuai mg -u -p bash` to restore the previous entry and hook. Later edits to a migrated hook block automatic rollback. Use `-p zsh` for Zsh. After a Debian package install use `/usr/bin/kuai migrate` for a shadowing local entry so the link follows package upgrades.
 
-```powershell
-Get-FileHash .\kuai-terminal-3.1-linux-x86_64.tar.gz -Algorithm SHA256
-```
+## Choose a color
 
-Only extract and install if the digest exactly matches GitHub's value for that filename. If it differs, stop and download again. [GitHub's asset digest documentation](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/).
-
-The v3.1 automatic downloader and archive installers still use their checksum inventories internally; the release checksum file is retained for compatibility. GitHub's signed `gh release verify-asset` verification requires an immutable release; v3.1 is not immutable.
-
-Extract the selected archive, enter its directory, and run its own `install.sh`. Apple Silicon example:
+![Green, yellow, red and gray front frames rendered by kuai-render](docs/media/colors.png)
 
 ```sh
-tar -xzf kuai-terminal-3.1-macos-arm64.tar.gz
-cd kuai-terminal-3.1-macos-arm64
-sh ./install.sh
-~/.local/bin/kuai
+kuai -b green -s 3 -l 2
+kuai -b yellow -S
+kuai -b red -c truecolor -g quadrant
+kuai -b gray --save
 ```
 
-For Linux or Intel Mac, substitute that platform's filename and directory. Every installer checks the OS, CPU architecture, minimum OS/library version and bundled checksums. Linux ARM64, Alpine/musl and older systems are not supported by these binaries.
+The four previews show the source sprites. Terminal output depends on font and color support. `-b` changes the bag. `-c` changes terminal encoding. Monochrome uses a brightness ramp.
 
-The installer installs under `~/.local` (or `sh ./install.sh --prefix /your/prefix`). It preserves settings and does not modify `.bashrc`, `.zshrc`, `.profile` or other shell startup files. If a pipx or unrelated `kuai` command already occupies the target path, installation stops; choose a separate prefix or deliberately remove the old installation first. Use `~/.local/bin/kuai` directly if it is not on your PATH.
-
-macOS binaries use ad-hoc signing and are not Apple-notarized. GitHub Actions validates native installation and terminal output; this does not verify Gatekeeper behavior after a browser download or font appearance in your terminal.
-
-Update checking is not implemented in this release. Download a newer installer from Releases and run it to update an installation managed by this installer. Previous version directories are retained.
-
-### Install from source
+## SSH and local shells
 
 ```sh
-pipx install .
-# or
-python3 -m pip install --user .
+kuai config set scope ssh
+kuai config set playback once
+kuai install-hook --shell bash
 ```
 
-Python on systems like Ubuntu 24.04 may disallow `pip --user` (externally-managed-environment); use pipx instead.
-If `kuai` is not found, verify that `~/.local/bin` is in your `PATH`, or use `python3 -m kuai_terminal` (when installed with pip).
-Installing the package **does not** automatically modify shell configuration.
-
-## Usage
+The shell hook is opt-in. With no settings, scope is `all`. Use `ssh` for remote sessions or `manual` to disable autoplay. The default `once` remembers up to 256 hashed SSH connection/TTY identities in the user's state directory. No address is saved in plain text. Identical reused session identifiers can be suppressed until eviction. Nested tmux and screen sessions are skipped. `always` opts into repeats. `cooldown` shares a timer across the user's terminals.
 
 ```sh
-kuai                                  # Play one turn (4 seconds), press any key to skip
-kuai --seconds-per-turn 2 --loops 3   # --loops 0 for infinite
-kuai --height 15 --info               # Fixed height in rows, display hostname / distro / uptime
-kuai --clear                          # Clear image after playback (default is --keep)
-kuai --color truecolor                # auto / truecolor / 256 / mono
-kuai --static                         # Display front frame only (retained on screen)
-kuai --glyph sextant                  # auto / sextant / quadrant / half
-kuai --size-mode auto                 # Fit the current window; grow and shrink on resize
-kuai --height 34                      # Use a fixed target height for this invocation
+kuai conf s playback cooldown
+kuai conf s cooldown 600
+kuai rm -p bash
 ```
 
-- Automatic size selects the largest baked variant that fits the current window and ignores the stored fixed height. `--height auto` also selects automatic size. Fixed size (`--height N`, or `--size-mode fixed` with a saved height) keeps that target and shrinks only when necessary to fit. Baked heights are discrete; the nearest smaller height is used.
-- SSH typically does not forward `COLORTERM`, so `auto` uses 256 colors; if the terminal supports truecolor, specify `--color truecolor`.
-- `auto` respects `NO_COLOR`. Non-UTF-8 environments fall back to monochrome ASCII.
-- When output is not a terminal or `TERM=dumb`, plain text is output without animation or ANSI escape codes.
-- Animation uses the alternate screen and absolute cursor positions. Resize clears only that temporary screen, never the normal shell history. The animation timeline continues while a window is too small to draw. On exit, the previous screen is restored and one front image is printed if `--keep` is enabled. `--clear` restores the previous screen without printing an image. Static output never enters the alternate screen.
-- Animated rows are overwritten directly instead of erased first, preventing an empty row from appearing between incoming SSH fragments. Frames use DEC 2026 synchronized output where supported; other terminals ignore the private mode and overwrite directly. A resize clear is batched with the replacement frame. Actual visual results still depend on the terminal emulator and connection; a single Python write is not an atomic screen update.
+The hook checks interactive mode, stdin, stdout and TERM. Ordinary remote commands and redirected startup calls stay silent. Manual playback bypasses the timer. No daemon or network access is required.
 
-## Configuration
+## Commands
+
+| Short | Full | Values or effect |
+|---|---|---|
+| cfg | configure | Interactive basic preferences |
+| in / rm | install-hook / uninstall-hook | Add or remove the marked startup block |
+| -p | --shell | bash, zsh |
+| -b | --tint | green, yellow, red, gray |
+| -c | --color | auto, truecolor, 256, mono |
+| -g | --glyph | auto, half, quadrant, sextant |
+| -s / -l | --seconds-per-turn / --loops | 0.1–3600 seconds, 0–1000000 turns. Zero turns repeats indefinitely |
+| -H / -m | --height / --size-mode | auto or 2–500 rows, auto or fixed |
+| -i / -I | --info / --no-info | System information, off by default |
+| -k / -C | --keep / --clear | Keep front frame or clear on exit |
+| -S | --static | Front frame only |
+| -L | --lang | auto, en, zh-TW, zh-CN, ja, ko |
+| -w | --save | Persist playback options before running |
+| -P / -e | --performance / --eco | auto, eco, balanced, smooth. -e selects eco |
+| -f / -u / -M | --fps / --max-cpu / --max-memory | 1–30 FPS, 1–100% of one core, 16–4096 MiB cache budget |
+| -B | --benchmark | Offline JSON report |
+| -h / -v | --help / --version | Help or version |
+| mg | migrate | Check (-n, --check), migrate, undo (-u, --undo) |
+| conf | config | get/g, set/s, list/l, reset/r, import/i, export/e |
+| ps | preset | save/s, load/o, list/l, delete/d |
 
 ```sh
-kuai configure
+kuai -L en -h
+kuai -b red -s 2 -w
+kuai conf l
+kuai conf g tint
+kuai conf s info false
+kuai conf s color 256
+kuai conf r height
+kuai conf e settings.json
+kuai conf i settings.json
+kuai ps s work
+kuai ps l
+kuai ps o work
+kuai ps d work
 ```
 
-Stored in `$XDG_CONFIG_HOME/kuai-terminal/config.json` (defaults to `~/.config/kuai-terminal/config.json`); command-line options take precedence.
+Use `kuai conf r` to reset all settings. A preset stores a copy of the saved settings. Loading replaces the current settings. Names allow 1–64 ASCII letters, digits, underscores and hyphens. Exports require a new file. The default file is `~/.config/kuai-terminal/config.json`. An absolute `XDG_CONFIG_HOME` replaces `~/.config`. Language priority is CLI, `KUAI_LANG`, saved language, system locale, English. Translation resources live under [locales](crates/kuai-terminal/src/locales).
 
-| Field | Default | Description |
-| --- | --- | --- |
-| `scope` | `"all"` | Autoplay scope: `all` (all interactive terminals), `ssh` (SSH only), `manual` (manual only) |
-| `seconds_per_turn` | `4` | Seconds per turn, 0.1–3600 |
-| `loops` | `1` | Number of loops, 0 for infinite |
-| `height` | `null` | Image height in rows (2–500), `null` for auto |
-| `size_mode` | `"auto"` | `auto` fits the current window; `fixed` uses a numeric `height` target |
-| `info` | `false` | Display system information |
-| `keep` | `true` | Retain front frame after exit |
-| `color` | `"auto"` | `auto` / `truecolor` / `256` / `mono` |
-| `glyph` | `"auto"` | `auto` / `sextant` / `quadrant` / `half`; `auto` conservatively uses half-blocks |
+## Resource use
 
-For a compatible higher-detail view, use `kuai --glyph quadrant --color truecolor --size-mode auto`. The largest baked size is 152 columns by 90 rows and needs at least 153 columns by 92 rows of terminal space. Other baked heights are 10, 14, 18, 22, 26, 30, 34, 38, 46, 54, 64 and 76. The bag's aspect ratio is preserved; width can limit height. The image grows in baked-size steps rather than continuously. Use `kuai configure` to persist a size mode and fixed height across runs. Existing configuration files with a numeric height are migrated to fixed sizing until automatic size is selected explicitly.
+| Profile | FPS ceiling | CPU target | Cache budget |
+|---|---:|---:|---:|
+| auto | 30 | 10% | 32 MiB |
+| eco | 12 | 5% | 16 MiB |
+| balanced | 24 | 15% | 32 MiB |
+| smooth | 30 | 30% | 64 MiB |
 
-Sextant characters produce black lines in this user's terminal, while half-block and quadrant output were reported normal; use quadrants there. Exact font/terminal compatibility remains unverified.
+Explicit limits override profile values. Use `kuai conf r fps`, `kuai conf r max_cpu` or `kuai conf r max_memory` to remove an override. Slow frames and terminal writes increase the delay between updates. The CPU target uses elapsed work time as an estimate. The memory budget covers decoded sprites and reusable rows. Actual process memory includes the executable, allocator and output buffers. Only one size stays decoded per rendering thread.
 
-Exhaustive two-color fitting costs more CPU in sextant mode, especially with 256 colors; the timed player skips frames when it cannot keep up. Fixed-speed preview animations do not prove real-time playback performance.
+On one Windows x64 machine, encoding the same 100 quadrant/truecolor frames at 108×64 cells took a median **5,918 ms** with the archived Python 3.1 renderer on Python 3.12.10 and **77 ms** with Rust release mode. Each ran three times with the same concatenated output SHA-256. This measures encoding and joining rows in memory. SSH, terminal drawing and playback delays are excluded.
 
-## Play on Terminal Startup
+Run `cargo run --release --locked -p kuai-render --example compare` for the Rust comparison. `tools/compare.py` needs a local Python 3.1 project snapshot in `reference/python-3.1`. The normal test suite uses checked-in hashes for 11,700 frames. `kuai -B` measures two simulated turns at 80×24 with waits skipped. Its byte count measures assembled output before SSH compression.
 
-```sh
-kuai install-hook                 # Selects based on $SHELL; or use --shell bash / --shell zsh
-kuai uninstall-hook
-```
+## Troubleshooting and removal
 
-Adds a marked block to `~/.bashrc` or `${ZDOTDIR:-~}/.zshrc`, leaving other contents unchanged.
-Before modification, a backup named `.kuai-backup-<timestamp>` is created in the same directory; if the file is modified concurrently or markers are damaged, nothing is written.
-The block uses the absolute Python path at installation time and does not depend on `PATH`; re-run `install-hook` after recreating a pipx environment or changing Python versions.
-bash login shells (including SSH) must source `~/.bashrc` from `~/.profile` or `~/.bash_profile`, which is standard on Ubuntu.
-When using Powerlevel10k instant prompt, place the block before its configuration.
+- Missing blocks? Try `kuai -g half`. For no color, check TERM, COLORTERM and NO_COLOR or request `-c truecolor`.
+- Only “Kuai Kuai” appears? Use an interactive terminal with room for at least 17×10 cells plus margins. Redirected manual output is plain text.
+- To uninstall, first run `kuai rm -p bash` or `kuai rm -p zsh`. Remove the standalone file installed by the script or run `sudo apt remove kuai` for a Debian package. This keeps settings and backups.
 
-## Uninstallation
+## Rights
 
-Remove the hook first, then uninstall the package:
-
-```sh
-kuai uninstall-hook               # If installed for both shells, run once for each with --shell
-pipx uninstall kuai-terminal      # Or python3 -m pip uninstall kuai-terminal
-rm -r ~/.config/kuai-terminal     # Optional: remove configuration
-```
-
-Backup files are retained and can be removed manually.
-
-## Testing
-
-To build the standalone installer on Linux x86_64, use the pinned Debian 12/Python 3.12 builder (includes PyInstaller 6.22.3 and binutils):
-
-```sh
-docker build -f tools/standalone.Dockerfile -t kuai-terminal-builder .
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$PWD:/work/src" -w /work/src kuai-terminal-builder \
-  python tools/build_standalone.py --output-dir /work/src/dist
-```
-
-On macOS 15+, build on the target CPU architecture:
-
-```sh
-python3 -m pip install pyinstaller==6.22.3
-MACOSX_DEPLOYMENT_TARGET=15.0 python3 tools/build_standalone.py --output-dir dist
-```
-
-The `Standalone packages` GitHub Actions workflow builds and tests all three native targets. Each build produces a standalone archive and a matching source archive. Distribution-specific third-party license notices are included in Linux bundles. Source archives use an explicit whitelist and exclude Git history and machine-specific verification logs.
-
-```sh
-python3 -m unittest discover -s tests -t .
-```
-
-PTY tests run only on POSIX systems (static output is tested on Windows).
-
-## Source Code License
-
-The kuai-terminal source code is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (**GPL-3.0-or-later**).
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full license text.
-
-## Asset Provenance and Rights
-
-Frames were captured from a user-provided video; see [active variant provenance](kuai_terminal/assets/variants/PROVENANCE.md) for source details and SHA-256 hashes. [Legacy provenance](kuai_terminal/assets/PROVENANCE.md) describes the older root assets retained for regression checks.
-Redistribution permissions for the third-party trademark and video assets have not been independently verified. Their inclusion does not claim ownership, official affiliation or endorsement.
-The source-code license above does not grant rights to third-party trademarks, packaging artwork or video material. These retain their existing rights and provenance.
+Unofficial fan project, unaffiliated with the manufacturer. Trademarks and packaging artwork belong to their respective owners. Code is [GPL-3.0-or-later](LICENSE). This license does not grant rights to the artwork, previews or trademarks. Permission for public redistribution of the artwork has not been confirmed.
