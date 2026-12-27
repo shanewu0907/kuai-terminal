@@ -1,0 +1,31 @@
+name: Standalone installer
+on:
+  push:
+    branches: [main]
+    paths: [install.sh, .github/workflows/installer.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install latest release into an isolated home
+        run: |
+          export HOME="$RUNNER_TEMP/standalone"
+          mkdir -p "$HOME"
+          export PATH="$HOME/.local/bin:$PATH"
+          sh < install.sh
+          test "$(command -v kuai)" = "$HOME/.local/bin/kuai"
+          kuai --version
+          if sh install.sh; then exit 1; fi
+          test ! -e "$HOME/.bashrc"
+          test ! -e "$HOME/.zshrc"

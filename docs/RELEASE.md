@@ -24,4 +24,4 @@ Users can verify a single asset with `shasum -a 256 FILE` against the matching S
 
 ## Separate APT repository
 
-Copy the **contents** of [packaging/apt-repo](../packaging/apt-repo), including its hidden `.github` directory, to the root of `shanewu0907/apt` on protected main. Do this only when provisioning is authorized. Follow its [operator checklist](../packaging/apt-repo/README.md). Neither repository needs a cross-repository write token. The Pages site and keys require separate setup.
+The live deployment is maintained in [shanewu0907/apt](https://github.com/shanewu0907/apt). Review the prepared release and approve the apt-signing deployment there. The local packaging/apt-repo directory is a provisioning template.

@@ -6,9 +6,28 @@
 
 ![旋轉動畫預覽](docs/media/rotation.gif)
 
-**3.2.0** 適用於 Linux x86_64、Linux ARM64、macOS Intel 和 Apple Silicon。請到 [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases) 下載套件與 SHA256SUMS。簽章 APT 軟體來源將另行上線。
+**3.2.0** 適用於 Linux x86_64、Linux ARM64、macOS Intel 和 Apple Silicon。請到 [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases) 下載套件與 SHA256SUMS。
 
-## 安裝與升級
+## 快速安裝
+
+請選一種方式。**Ubuntu 或 Debian**（amd64、arm64）使用下方指令即可加入專案的簽章 APT 來源並安裝。需要 curl 和管理員權限，可先[檢視腳本](https://github.com/shanewu0907/apt/blob/main/install.sh)。
+
+~~~sh
+curl -fsSL https://shanewu0907.github.io/apt/install.sh | sh
+kuai
+~~~
+
+之後執行 `sudo apt update && sudo apt upgrade` 就會一起更新。只想安裝或更新乖乖，可用 `sudo apt update && sudo apt install kuai`。如果執行到舊版，先用 `type -a kuai` 查看路徑，再用 `/usr/bin/kuai migrate --check` 檢查遷移計畫。
+
+**macOS 或不使用 APT 的 Linux** 可用[獨立安裝腳本](install.sh)。腳本會核對發行檔的 SHA-256，安裝到 `~/.local/bin/kuai`，不需要 sudo。
+
+~~~sh
+curl -fsSL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/install.sh | sh
+~~~
+
+腳本預設保留既有的個人安裝。請先閱讀下方遷移步驟，確認要升級後再把指令末尾的 `sh` 換成 `sh -s -- --upgrade`。
+
+## 原始碼與手動安裝
 
 已安裝 Rust stable 的使用者可在原始碼根目錄試跑。
 
@@ -16,7 +35,7 @@
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-新安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。Debian 或 Ubuntu 也能使用 `sudo apt install ./kuai_3.2.0_amd64.deb`，ARM64 則選 arm64 套件。只安裝本機 .deb 不會自動加入更新來源。[APT 設定方式](packaging/apt-repo/README.md)需等軟體來源上線後才適用。
+新安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。Debian 或 Ubuntu 也能使用 `sudo apt install ./kuai_3.2.0_amd64.deb`，ARM64 則選 arm64 套件。只安裝本機 .deb 不會自動加入更新來源。
 
 若已有 `~/.local/bin/kuai`，請用解壓縮後的新版執行檔檢查遷移計畫，確認輸出的路徑與雜湊後再執行第二行。
 

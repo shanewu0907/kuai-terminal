@@ -11,9 +11,28 @@ A spinning green bag of Kuai Kuai for your terminal. In Taiwan, people sometimes
 
 ![Rotation preview from the original artwork](docs/media/rotation.gif)
 
-**3.2.0** targets Linux x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS. The signed APT feed is a separate rollout.
+**3.2.0** targets Linux x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS.
 
-## Try it
+## Install
+
+Choose one method. On **Ubuntu or Debian** (amd64 or arm64), this [script](https://github.com/shanewu0907/apt/blob/main/install.sh) adds the project's signed APT repository and installs Kuai. It requires curl and administrator access.
+
+~~~sh
+curl -fsSL https://shanewu0907.github.io/apt/install.sh | sh
+kuai
+~~~
+
+Future versions arrive with `sudo apt update && sudo apt upgrade`. To install or update just Kuai after setup, run `sudo apt update && sudo apt install kuai`. If a personal copy takes precedence, run `type -a kuai` and review `/usr/bin/kuai migrate --check` before switching.
+
+For **macOS or standalone Linux**, the [user installer](install.sh) checks the release SHA-256 and installs to `~/.local/bin/kuai` without sudo.
+
+~~~sh
+curl -fsSL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/install.sh | sh
+~~~
+
+Existing personal installations are preserved by default. See the migration steps below before using `sh -s -- --upgrade` in place of `sh`.
+
+## Source and manual installation
 
 With a current stable Rust toolchain, run this from the source root.
 
@@ -21,7 +40,7 @@ With a current stable Rust toolchain, run this from the source root.
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. On Debian or Ubuntu you can instead run `sudo apt install ./kuai_3.2.0_amd64.deb` or use the arm64 file. A local .deb alone does not enroll the system in an update feed. See [signed repository setup](packaging/apt-repo/README.md) when the feed is available.
+For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. On Debian or Ubuntu you can instead run `sudo apt install ./kuai_3.2.0_amd64.deb` or use the arm64 file. A local .deb alone does not enroll the system in an update feed.
 
 For an existing user installation, run the **new** executable from its extracted directory. First inspect the paths and hashes.
 
