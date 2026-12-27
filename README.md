@@ -40,7 +40,7 @@ With a current stable Rust toolchain, run this from the source root.
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. On Debian or Ubuntu you can instead run `sudo apt install ./kuai_3.2.0_amd64.deb` or use the arm64 file. A local .deb alone does not enroll the system in an update feed.
+For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. Use the signed APT repository for Debian packages. The original 3.2.0 release .deb files lack a required directory. APT revision 3.2.0-1 fixes the packaging.
 
 For an existing user installation, run the **new** executable from its extracted directory. First inspect the paths and hashes.
 

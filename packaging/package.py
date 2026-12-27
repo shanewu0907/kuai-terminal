@@ -35,10 +35,14 @@ def check_binary(binary, platform):
         raise ValueError("wrong Mach-O architecture")
 
 
-def archive(files):
+def archive(files, directories=()):
     buf = io.BytesIO()
     with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, compresslevel=1) as gz:
         with tarfile.open(fileobj=gz, mode="w|") as tar:
+            for directory in directories:
+                entry = tarfile.TarInfo(directory)
+                entry.type, entry.mode = tarfile.DIRTYPE, 0o755
+                tar.addfile(entry)
             for name, data, mode in files:
                 entry = tarfile.TarInfo(name)
                 entry.size, entry.mode = len(data), mode
@@ -66,7 +70,8 @@ Description: Animated Kuai Kuai for the terminal
             + ar_member("control.tar.gz", archive([("./control", control.encode(), 0o644)]))
             + ar_member("data.tar.gz", archive([
                 ("./usr/bin/kuai", binary, 0o755),
-                ("./usr/share/doc/kuai/copyright", license_text, 0o644)])))
+                ("./usr/share/doc/kuai/copyright", license_text, 0o644)], directories=("./usr/", "./usr/bin/", "./usr/share/",
+                    "./usr/share/doc/", "./usr/share/doc/kuai/"))))
 
 
 def main():

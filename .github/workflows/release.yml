@@ -69,7 +69,11 @@ jobs:
           "$RUNNER_TEMP/test/bin/kuai" --help
           if [ "$RUNNER_OS" = Linux ]; then
             dpkg-deb --info *.deb
-            dpkg-deb --extract *.deb "$RUNNER_TEMP/deb"
+            root="$RUNNER_TEMP/deb"
+            mkdir -p "$root/var/lib/dpkg" "$root/usr/bin" "$root/usr/share/doc"
+            touch "$root/var/lib/dpkg/status"
+            dpkg --root="$root" --force-not-root --install *.deb
+            test -s "$root/usr/share/doc/kuai/copyright"
             cmp "$RUNNER_TEMP/deb/usr/bin/kuai" "$RUNNER_TEMP/test/bin/kuai"
           fi
       - uses: actions/upload-artifact@v6

@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/inst
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-新安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。Debian 或 Ubuntu 也能使用 `sudo apt install ./kuai_3.2.0_amd64.deb`，ARM64 則選 arm64 套件。只安裝本機 .deb 不會自動加入更新來源。
+新安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。原始 3.2.0 的 .deb 缺少必要目錄。Debian 或 Ubuntu 請用上方 APT 來源安裝已修正的 3.2.0-1。
 
 若已有 `~/.local/bin/kuai`，請用解壓縮後的新版執行檔檢查遷移計畫，確認輸出的路徑與雜湊後再執行第二行。
 
