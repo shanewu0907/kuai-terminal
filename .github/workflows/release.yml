@@ -22,11 +22,12 @@ jobs:
           - {runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-musl}
           - {runner: macos-15-intel, platform: macos-x86_64, target: x86_64-apple-darwin}
           - {runner: macos-15, platform: macos-arm64, target: aarch64-apple-darwin}
+          - {runner: windows-2025, platform: windows-x86_64, target: x86_64-pc-windows-msvc}
+          - {runner: windows-11-arm, platform: windows-arm64, target: aarch64-pc-windows-msvc}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       CARGO_BUILD_TARGET: ${{ matrix.target }}
-      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
       PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -35,21 +36,29 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Build and test the shipping target
+      - name: Install RPM tooling
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+      - name: Build and test the Unix target
+        if: runner.os != 'Windows'
         run: |
           rustup target add "$CARGO_BUILD_TARGET"
           export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$GITHUB_WORKSPACE=/src"
           cargo test --release --workspace --locked
           cargo build --release --locked --bin kuai
           exe="target/$CARGO_BUILD_TARGET/release/kuai"
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/kuai-terminal/Cargo.toml", "rb"))["package"]["version"])')
+          test "$("$exe" --version)" = "$version"
           python tools/cli_smoke.py "$exe"
           if [ "$RUNNER_OS" = Linux ]; then
             readelf -d "$exe" > dynamic.txt
             ! grep -q NEEDED dynamic.txt || exit 1
             python tools/linux_pty.py "$exe"
+            python tools/update_smoke.py "$exe"
           fi
           "$exe" --benchmark > "$PLATFORM.json"
-          python -m json.tool "$PLATFORM.json"
           python - "$PLATFORM.json" <<'PY'
           import json, sys
           with open(sys.argv[1]) as stream:
@@ -58,7 +67,33 @@ jobs:
           assert 0 < m["decoded_bytes"] <= m["cache_limit_bytes"]
           assert m["fps_limit"] <= 30 and m["cpu_target_percent"] == 10
           PY
-      - name: Verify packaged files and isolated install
+      - name: Build and test the Windows target
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/build" + [char]31 + "--remap-path-prefix=$env:GITHUB_WORKSPACE=/src"
+          rustup target add $env:CARGO_BUILD_TARGET
+          cargo test --release --workspace --locked
+          cargo build --release --locked --bin kuai
+          $exe = "target/$env:CARGO_BUILD_TARGET/release/kuai.exe"
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP 'cli-home'
+          $env:HOME = $env:USERPROFILE
+          $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'local'
+          $env:XDG_CONFIG_HOME = Join-Path $env:USERPROFILE 'config'
+          $env:XDG_STATE_HOME = Join-Path $env:USERPROFILE 'state'
+          New-Item -ItemType Directory -Path $env:USERPROFILE | Out-Null
+          & $exe --lang zh-TW --help
+          & $exe config set tint purple
+          if ((& $exe config get tint) -ne 'purple') { throw 'Settings did not round trip' }
+          & $exe --benchmark > "$env:PLATFORM.json"
+          $m = Get-Content -Raw "$env:PLATFORM.json" | ConvertFrom-Json
+          if ($m.frames -le 0 -or $m.bytes -le 0 -or $m.decoded_bytes -le 0 -or
+              $m.decoded_bytes -gt $m.cache_limit_bytes -or $m.fps_limit -gt 30 -or
+              $m.cpu_target_percent -ne 10) { throw 'Invalid benchmark results' }
+      - name: Verify Unix archives and install into isolated roots
+        if: runner.os != 'Windows'
+        shell: bash
         run: |
           python packaging/package.py "$PLATFORM" --output-dir out
           cd out
@@ -74,22 +109,98 @@ jobs:
             touch "$root/var/lib/dpkg/status"
             dpkg --root="$root" --force-not-root --install *.deb
             test -s "$root/usr/share/doc/kuai/copyright"
-            cmp "$RUNNER_TEMP/deb/usr/bin/kuai" "$RUNNER_TEMP/test/bin/kuai"
+            cmp "$root/usr/bin/kuai" "$RUNNER_TEMP/test/bin/kuai"
+            root="$RUNNER_TEMP/rpm"
+            mkdir -p "$root/var/lib/rpm"
+            sudo rpm --root "$root" --dbpath /var/lib/rpm -i *.rpm
+            sudo rpm --root "$root" --dbpath /var/lib/rpm -q kuai
+            test -s "$root/usr/share/licenses/kuai/LICENSE"
+            cmp "$root/usr/bin/kuai" "$RUNNER_TEMP/test/bin/kuai"
+            "$root/usr/bin/kuai" --version
           fi
+      - name: Verify Windows archives and install into isolated user directory
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python packaging/package.py $env:PLATFORM --output-dir out
+          foreach ($line in Get-Content out/SHA256SUMS) {
+            $hash, $name = $line -split '\s+', 2
+            if ((Get-FileHash -LiteralPath "out/$name").Hash -ne $hash) { throw "Wrong hash for $name" }
+          }
+          $archive = (Get-Item out/*.tar.gz).FullName
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'kuai-local-app-data'
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          & ./install.ps1 -Archive $archive -ChecksumFile out/SHA256SUMS
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/kuai/kuai.exe'
+          $expected = (Get-FileHash -LiteralPath "target/$env:CARGO_BUILD_TARGET/release/kuai.exe").Hash
+          if ((Get-FileHash -LiteralPath $installed).Hash -ne $expected) { throw 'Installed binary differs' }
+          if ((Get-Command kuai).Source -ne $installed) { throw 'The installed executable is missing from PATH' }
+          $version = python -c 'import tomllib; print(tomllib.load(open("crates/kuai-terminal/Cargo.toml", "rb"))["package"]["version"])'
+          if ((kuai --version) -cne $version) { throw 'The installed version differs from the crate version' }
+          $zip = Join-Path $env:RUNNER_TEMP 'kuai-zip'
+          Expand-Archive -LiteralPath (Get-Item out/*.zip).FullName -DestinationPath $zip
+          if ((Get-FileHash -LiteralPath "$zip/kuai.exe").Hash -ne $expected) { throw 'ZIP binary differs' }
+          $preserved = $false
+          try { & ./install.ps1 -Archive $archive -ChecksumFile out/SHA256SUMS }
+          catch { $preserved = $_.Exception.Message -like 'A kuai installation already exists*' }
+          if (-not $preserved -or (Get-FileHash -LiteralPath $installed).Hash -ne $expected) {
+            throw 'Repeated installation did not preserve the binary'
+          }
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.platform }}
           path: |
+            out/SHA256SUMS
             out/*.tar.gz
             out/*.deb
-            out/SHA256SUMS
+            out/*.rpm
+            out/*.zip
             ${{ matrix.platform }}.json
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  collect:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: builds
+      - name: Collect assets and generate package-manager manifests
+        shell: bash
+        run: |
+          mkdir assets-out
+          for platform in linux-x86_64 linux-arm64 macos-x86_64 macos-arm64 windows-x86_64 windows-arm64; do
+            out="builds/$platform/out"
+            (cd "$out" && sha256sum -c SHA256SUMS)
+            cp "$out/"*.tar.gz assets-out/
+            case "$platform" in
+              linux-*) cp "$out/"*.deb "$out/"*.rpm assets-out/ ;;
+              windows-*) cp "$out/"*.zip assets-out/ ;;
+            esac
+          done
+          (cd assets-out && sha256sum *.tar.gz *.deb *.rpm *.zip > SHA256SUMS)
+          python3 packaging/manifests.py assets-out --output-dir manifests
+          ruby -c manifests/Homebrew/Formula/kuai.rb
+          (cd manifests && zip -r ../assets-out/package-manager-manifests.zip Homebrew Scoop WinGet)
+          (cd assets-out && sha256sum package-manager-manifests.zip >> SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-assets
+          path: assets-out/
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 7
 
   draft:
     if: inputs.draft && github.ref == 'refs/heads/main' && github.repository == 'shanewu0907/kuai-terminal'
-    needs: native
+    needs: collect
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -99,20 +210,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
-          path: builds
-      - name: Collect verified release assets
-        run: |
-          mkdir assets-out
-          for platform in linux-x86_64 linux-arm64 macos-x86_64 macos-arm64; do
-            (cd "builds/$platform/out" && sha256sum -c SHA256SUMS)
-            cp "builds/$platform/out/"*.tar.gz assets-out/
-            if [[ $platform == linux-* ]]; then cp "builds/$platform/out/"*.deb assets-out/; fi
-          done
-          (cd assets-out && sha256sum *.tar.gz *.deb > SHA256SUMS)
+          name: release-assets
+          path: assets-out
       - name: Create unpublished release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          (cd assets-out && sha256sum -c SHA256SUMS)
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/kuai-terminal/Cargo.toml", "rb"))["package"]["version"])')
           flags=()
           if [[ $version == *-alpha.* || $version == *-beta.* ]]; then flags+=(--prerelease); fi

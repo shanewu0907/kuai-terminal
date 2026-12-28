@@ -125,7 +125,7 @@ pub fn benchmark(options: &Value) -> Result<(), String> {
         "performance": opts["performance"], "glyph": opts["glyph"], "color": opts["color"],
         "fps_limit": player.limits.fps, "cpu_target_percent": player.limits.cpu * 100.0,
         "cache_limit_bytes": player.limits.bytes,
-        "decoded_bytes": if gif { crate::graphics::DECODED } else { player.sprite(sink.size()).map_or(0, |s| s.decoded_bytes()) },
+        "decoded_bytes": if let Some(frames)=&player.theme { crate::graphics::decoded_bytes(frames.len()) } else if gif { crate::graphics::DECODED } else { player.sprite(sink.size()).map_or(0, |s| s.decoded_bytes()) },
         "frames": sink.frames, "bytes": sink.bytes, "elapsed_ms": elapsed * 1000.0,
         "simulated_seconds": elapsed + sink.skipped_wait,
         "cpu_ms": cpu_ms, "peak_rss_bytes": after.peak_rss_bytes,

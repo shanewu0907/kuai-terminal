@@ -330,7 +330,8 @@ impl Terminal for Console {
     }
 
     fn key(&mut self) -> io::Result<Vec<u8>> {
-        self.wait(f64::INFINITY)?;
+        self.resized.set(false);
+        self.wait(0.08)?;
         Ok(self.pending_key.take().unwrap_or_default())
     }
 }
@@ -386,7 +387,7 @@ pub fn run(options: &mut Value, still: bool) -> io::Result<u8> {
         let mut out = io::stdout().lock();
         writeln!(out, "Kuai Kuai")?;
         if options["info"] == true {
-            for line in crate::player::info() { writeln!(out, "{line}")?; }
+            for line in crate::system_info::lines(options,false) { writeln!(out, "{line}")?; }
         }
         return Ok(0);
     };
@@ -424,6 +425,7 @@ pub fn configure(options: &Value) -> io::Result<Option<Value>> {
     let mut tty = Console::new().ok_or_else(needs_console)?;
     tty.enable_vt()?;
     if !tty.enable_input()? { return Err(needs_console()); }
+    if !crate::tui::usable(tty.size()) {return Err(io::ErrorKind::Unsupported.into());}
     crate::tui::run(&mut tty, options)
 }
 

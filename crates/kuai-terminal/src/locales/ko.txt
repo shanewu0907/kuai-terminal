@@ -2,6 +2,17 @@
   cfg  configure             기본값 수정
   in   install-hook          시작 블록 설치
   rm   uninstall-hook        시작 블록 제거
+  cfg --text
+  -T, --theme NAME           builtin / NAME
+  th, theme                  list/ls | create/c | install/i | preview/p | set/s | export/e | reset/r
+  up, update                 [--check/-n | --beta/-b | --version/-v VERSION | --rollback/-r]
+  un, uninstall              dr, doctor
+  -U, --updates              manual / notify / download
+  -a, --animation            spin,reverse,pingpong,direction,fade,bounce,shake,random
+  -F, --fields               host,os,uptime,kernel,cpu,ram,gpu,disk,shell,terminal,desktop,colors
+  -D, --layout               side / compact / below
+  -A, --accent               plain / blue / cyan / green / pink / yellow
+  -b lucky                   실행 시 80% 확률로 초록색
   -b, --tint COLOR           포장 색상 green / yellow / red / gray
                              blue / purple / pink / orange / white / black
                              '#RRGGBB' / R,G,B (0..255) / random

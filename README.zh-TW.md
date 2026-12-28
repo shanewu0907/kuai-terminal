@@ -8,6 +8,26 @@
 
 **3.2.0** 適用於 Linux x86_64、Linux ARM64、macOS Intel 和 Apple Silicon。請到 [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases) 下載套件與 SHA256SUMS。
 
+## 4.0.0-beta.1 測試版
+
+下方公開安裝方式仍是 3.2.0。原始碼可在專案根目錄用 `cargo install --locked --path crates/kuai-terminal` 安裝成 `kuai`。[其他平台的封裝說明](docs/packaging.md)
+
+| 指令 | 用途 |
+| --- | --- |
+| `kuai -b lucky` | 每次啟動抽一次，80% 原版綠色，其他九色均分 20%。`random` 保留隨機 RGB。 |
+| `kuai -G` | 支援 SIXEL 時顯示高畫質 GIF，其他終端退回字元模式。 |
+| `kuai -8 -a spin,reverse,bounce,shake -s 2 -l 1` | 依序播放四種效果，每種兩秒。另有 pingpong 來回、direction 隨機方向、fade 淡入淡出和 random 隨機效果。 |
+| `kuai -b rainbow -a pingpong -e` | 炫彩來回旋轉，使用省資源模式。 |
+| `kuai -i -F os,cpu,ram,disk,colors -D below -A cyan` | 指定資訊順序、排版和配色。預設不收集。 |
+| `kuai cfg` | 用方向鍵和 Enter 選擇，Esc 返回，選「儲存」才套用。文字問答用 `cfg --text`。 |
+| `kuai -L zh-TW -w` | 儲存繁體中文。英文用 `-L en -w`。 |
+| `kuai th c cat.png --remove-bg --resize 220x250` | 建立主題。可加 `--crop X,Y,W,H`。PNG、GIF 可直接用，MP4 和 WebM 需支援 fd 輸入的 FFmpeg。 |
+| `kuai th p cat` | 預覽。用 `th s cat` 選用、`th e cat cat.zip` 匯出、`th i cat.zip` 匯入、`th r` 還原。 |
+| `kuai dr` | 診斷安裝位置、終端與設定。 |
+
+獨立安裝可用 `kuai up --check`、`up --beta`、`up --version VERSION`、`up --rollback` 和 `un`。套件管理器安裝的版本交由原管理器處理。可攜版不會自行替換。
+預設手動更新。可用 `-U notify -w` 每日通知或 `-U download -w` 預先下載，安裝前仍需確認。登入動畫和 SSH 都不自動檢查。
+
 ## 快速安裝
 
 請選一種方式。**Ubuntu 或 Debian**（amd64、arm64）使用下方指令即可加入專案的簽章 APT 來源並安裝。需要 curl 和管理員權限，可先[檢視腳本](https://github.com/shanewu0907/apt/blob/main/install.sh)。

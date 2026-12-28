@@ -1,8 +1,10 @@
 #![cfg_attr(not(unix), allow(dead_code))]
-use kuai_render::{select, encode_rows, Color, Glyph, Tint, Sprite};
+use crate::{graphics, motion::{Pose, Sequence}, perf::Limits};
+use kuai_render::{select, encode_lit, Color, Glyph, Tint, Sprite};
+#[cfg(test)]
+use kuai_render::encode_rows;
 use serde_json::Value;
-use std::{env, fs, io, fmt::Write, rc::Rc};
-use crate::perf::Limits;
+use std::{env, io, fmt::Write, rc::Rc, sync::Arc};
 use unicode_width::UnicodeWidthStr;
 
 pub type Size = (u16,u16);
@@ -15,29 +17,12 @@ pub trait Terminal {
     fn now(&self) -> f64;
     fn write(&mut self, text: &str) -> io::Result<()>;
     fn wait(&mut self, seconds: f64) -> io::Result<bool>;
+    fn key(&mut self) -> io::Result<Vec<u8>> { Ok(Vec::new()) }
     fn resized(&self) -> bool { false }
     fn stopped(&self) -> bool { false }
 }
 
 fn var(key: &str) -> String { env::var(key).unwrap_or_default() }
-
-pub fn info() -> Vec<String> {
-    let mut lines = Vec::new();
-    if let Ok(name) = fs::read_to_string("/proc/sys/kernel/hostname") { lines.push(name); }
-    let os = fs::read_to_string("/etc/os-release").ok().and_then(|s|
-        s.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string())));
-    lines.push(os.unwrap_or_else(|| env::consts::OS.into()));
-    if let Some(secs) = fs::read_to_string("/proc/uptime").ok()
-        .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok()) {
-        let m = secs as u64 / 60;
-        lines.push(format!("up {}d {}h {}m", m/1440, m/60%24, m%60));
-    }
-    for line in &mut lines {
-        line.retain(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'));
-    }
-    lines.retain(|s| !s.is_empty());
-    lines
-}
 
 fn color(mode: &str) -> Color {
     match mode {
@@ -52,12 +37,41 @@ fn color(mode: &str) -> Color {
     }
 }
 
+// System information only uses SGR sequences for accents.
+fn strip_sgr(text: &str) -> String {
+    let mut parts = text.split("\x1b[");
+    let mut plain = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        if let Some((_, rest)) = part.split_once('m') { plain.push_str(rest); }
+    }
+    plain
+}
+
+fn fit(text: &str, available: usize) -> String {
+    use unicode_width::UnicodeWidthChar;
+    let plain = strip_sgr(text);
+    if plain.width() <= available { return text.to_owned(); }
+    let mut clipped = String::new();
+    let mut width = 0;
+    for c in plain.chars() {
+        width += c.width().unwrap_or(0);
+        if width >= available { break; }
+        clipped.push(c);
+    }
+    clipped.push('…');
+    clipped
+}
+
 pub struct Player {
     glyph: Glyph,
     color: Color,
     pub(crate) tint: Tint,
     height: Option<u16>,
-    pub(crate) info: Vec<String>,
+    info: Vec<String>,
+    info_layout: String,
+    sequence: Sequence,
+    moving: bool,
+    pub(crate) theme: Option<Arc<Vec<graphics::Frame>>>,
     seconds: f64,
     loops: u64,
     keep: bool,
@@ -100,11 +114,17 @@ impl Player {
             Some("sextant") => Glyph::Sextant,
             _ => Glyph::Half,
         };
+        let color = color(o["color"].as_str().unwrap());
+        let animation = o["animation"].as_str().unwrap_or("spin");
         Self {
             tint,
-            glyph, color: color(o["color"].as_str().unwrap()),
+            glyph, color,
             height: if o["size_mode"] == "fixed" { o["height"].as_u64().map(|n| n as u16) } else { None },
-            info: if o["info"] == true { info() } else { vec![] },
+            info: crate::system_info::lines(o, color != Color::Mono),
+            info_layout: o["layout"].as_str().unwrap_or("side").to_owned(),
+            sequence: Sequence::new(animation),
+            moving: animation.split(',').any(|mode| matches!(mode, "bounce" | "shake" | "fade" | "random")),
+            theme: graphics::selected_theme(),
             seconds: o["seconds_per_turn"].as_f64().unwrap(),
             loops: o["loops"].as_u64().unwrap(),
             keep: o["keep"] == true,
@@ -112,34 +132,143 @@ impl Player {
         }
     }
 
-    pub fn sprite(&self, (cols,rows): Size) -> Option<&'static Sprite> {
-        let mut height = self.height;
-        let stride = if self.glyph == Glyph::Sextant { 3 } else { 2 };
-        loop {
-            let sprite = select(cols, rows, height, self.glyph)?;
-            if sprite.decoded_bytes() <= self.limits.bytes { return Some(sprite); }
-            let next = (sprite.height / stride).checked_sub(1)?;
-            if next == 0 { return None; }
-            height = Some(next as u16);
-        }
+    pub(crate) fn padding(&self) -> Size { self.sequence.padding() }
+
+    pub(crate) fn pose(&self, elapsed: f64, count: usize) -> Pose {
+        self.sequence.at(elapsed.max(0.0) / self.seconds, count)
     }
 
-    fn lines(&self, sprite: &Sprite, frame: usize, cols: u16) -> Vec<String> {
-        let mut rows = encode_rows(sprite, frame, self.glyph, self.color, self.tint);
-        let width = sprite.width / if self.glyph == Glyph::Half { 1 } else { 2 };
-        if self.info.len() <= rows.len() && self.info.iter().all(|s| width + 3 + s.width() <= cols as usize) {
-            let offset = (rows.len()-self.info.len())/2;
-            for (row, text) in rows[offset..].iter_mut().zip(&self.info) {
-                row.push_str("  ");
-                row.push_str(text);
+    pub(crate) fn step(&self, count: usize) -> f64 {
+        let ticks = if self.moving { count.max(100) } else { count };
+        (self.seconds / ticks as f64).max(1.0 / self.limits.fps)
+    }
+
+    pub(crate) fn duration(&self) -> f64 {
+        if self.loops == 0 { f64::INFINITY }
+        else { self.seconds * self.sequence.count() as f64 * self.loops as f64 }
+    }
+
+    pub(crate) fn info_side(&self, width: usize, height: usize, cols: u16) -> bool {
+        !self.info.is_empty() && self.info_layout == "side" && self.info.len() <= height &&
+            self.info.iter().all(|line| width + 3 + strip_sgr(line).width() <= cols as usize)
+    }
+
+    pub(crate) fn info_below(&self, cols: u16) -> Vec<String> {
+        let available = cols.saturating_sub(1) as usize;
+        if available == 0 { return Vec::new(); }
+        if self.info_layout != "compact" {
+            return self.info.iter().map(|line| fit(line, available)).collect();
+        }
+        let mut rows: Vec<String> = Vec::new();
+        let mut width = 0;
+        for line in &self.info {
+            let line = fit(line, available);
+            let line_width = strip_sgr(&line).width();
+            if let Some(last) = rows.last_mut().filter(|_| width + 3 + line_width <= available) {
+                last.push_str("   ");
+                last.push_str(&line);
+                width += 3 + line_width;
+            } else {
+                rows.push(line);
+                width = line_width;
             }
         }
         rows
     }
 
+    pub(crate) fn info_lines(&self) -> &[String] { &self.info }
+
+    fn stride(&self) -> (usize, usize) {
+        (if self.glyph == Glyph::Half { 1 } else { 2 },
+         if self.glyph == Glyph::Sextant { 3 } else { 2 })
+    }
+
+    fn decoded_bytes(&self, sprite: &Sprite) -> usize {
+        self.theme.as_ref().map_or_else(|| sprite.decoded_bytes(), |frames| graphics::decoded_bytes(frames.len()))
+    }
+
+    fn choose(&self, (cols, rows): Size) -> Option<&'static Sprite> {
+        let mut height = self.height;
+        loop {
+            let sprite = select(cols, rows, height, self.glyph)?;
+            if self.decoded_bytes(sprite) <= self.limits.bytes { return Some(sprite); }
+            let next = (sprite.height / self.stride().1).checked_sub(1)?;
+            if next == 0 { return None; }
+            height = Some(next as u16);
+        }
+    }
+
+    pub fn sprite(&self, size: Size) -> Option<&'static Sprite> {
+        self.sprite_for(size, self.padding())
+    }
+
+    fn sprite_for(&self, (cols, rows): Size, (horizontal, vertical): Size) -> Option<&'static Sprite> {
+        let art = (cols.saturating_sub(horizontal), rows.saturating_sub(vertical));
+        let sprite = self.choose(art)?;
+        if self.info.is_empty() || self.info_side(sprite.width / self.stride().0 + horizontal as usize,
+            sprite.height / self.stride().1 + vertical as usize, cols) {
+            return Some(sprite);
+        }
+        let info_height = self.info_below(cols).len() as u16;
+        self.choose((art.0, art.1.saturating_sub(info_height))).or(Some(sprite))
+    }
+
+    fn count(&self, sprite: &Sprite) -> usize {
+        self.theme.as_ref().map_or(sprite.frames, |frames| frames.len())
+    }
+
+    fn first(&self, sprite: &Sprite) -> usize { if self.theme.is_some() { 0 } else { sprite.front } }
+
+    fn lines(&self, sprite: &Sprite, pose: Pose, size: Size, pad: Size) -> Vec<String> {
+        let (cols, height) = size;
+        let mut rows = if let Some(frames) = &self.theme {
+            graphics::rows(frames, sprite, pose, self.glyph, self.color, self.tint)
+        } else {
+            encode_lit(sprite, pose.frame, self.glyph, self.color, self.tint, pose.light)
+        };
+        let width = sprite.width / self.stride().0 + pad.0 as usize;
+        if pose.x > 0 {
+            let prefix = " ".repeat(pose.x);
+            for row in &mut rows { row.insert_str(0, &prefix); }
+        }
+        if pad.1 > 0 {
+            let art_height = rows.len();
+            rows.splice(..0, std::iter::repeat_n(String::new(), pose.y));
+            rows.resize(art_height + pad.1 as usize, String::new());
+        }
+        if self.info_side(width, rows.len(), cols) {
+            let offset = (rows.len() - self.info.len()) / 2;
+            for (row, text) in rows[offset..].iter_mut().zip(&self.info) {
+                let gap = if row.is_empty() { width + 2 } else { pad.0 as usize - pose.x + 2 };
+                row.extend(std::iter::repeat_n(' ', gap));
+                row.push_str(text);
+            }
+        } else {
+            let space = (height as usize).saturating_sub(rows.len() + 1);
+            rows.extend(self.info_below(cols).into_iter().take(space));
+        }
+        rows
+    }
+
+    fn fallback(&self, size: Size) -> Vec<String> {
+        let mut rows = vec!["Kuai Kuai".into()];
+        rows.extend(self.info_below(size.0).into_iter().take(size.1.saturating_sub(2) as usize));
+        rows
+    }
+
+    pub fn preview(&self, size: Size, elapsed: f64) -> Vec<String> {
+        let Some(sprite) = self.sprite(size) else { return self.fallback(size); };
+        let count = self.count(sprite);
+        let mut pose = self.pose(elapsed, count);
+        pose.frame = (self.first(sprite) + pose.frame) % count;
+        self.lines(sprite, pose, size, self.padding())
+    }
+
     fn front(&self, size: Size) -> String {
-        self.sprite(size).map_or_else(|| "Kuai Kuai".into(),
-            |s| self.lines(s, s.front, size.0).join("\n")) + "\n"
+        let rows = self.sprite_for(size, (0,0)).map_or_else(|| self.fallback(size), |sprite| {
+            self.lines(sprite, Pose { frame: self.first(sprite), x: 0, y: 0, light: 255 }, size, (0,0))
+        });
+        rows.join("\n") + "\n"
     }
 
     pub fn still(&self, tty: &mut impl Terminal) -> io::Result<()> {
@@ -154,8 +283,9 @@ impl Player {
     pub fn play(&self, tty: &mut impl Terminal) -> io::Result<()> {
         let mut size = tty.size();
         let Some(initial) = self.sprite(size) else { return self.still(tty); };
-        let step = (self.seconds / initial.frames as f64).max(1.0/self.limits.fps);
-        let duration = if self.loops == 0 { f64::INFINITY } else { self.seconds*self.loops as f64 };
+        let step = self.step(self.count(initial));
+        let duration = self.duration();
+        let pad = self.padding();
         let mut cache = RowCache::default();
         let mut drawn = Rc::new(Vec::new());
         let mut packet = String::new();
@@ -182,9 +312,16 @@ impl Player {
                 if changed { packet.push_str(CLEAR); }
                 let sprite = self.sprite(size);
                 if let Some(s) = sprite {
-                    let frame = (s.front + (elapsed/self.seconds*s.frames as f64 + 1e-9) as usize) % s.frames;
-                    let budget = if self.loops == 1 { 0 } else { self.limits.bytes - s.decoded_bytes() };
-                    let lines = cache.get(frame, s.frames, budget, || self.lines(s,frame,size.0));
+                    let count = self.count(s);
+                    let mut pose = self.pose(elapsed, count);
+                    pose.frame = (self.first(s) + pose.frame) % count;
+                    let lines = if self.moving {
+                        Rc::new(self.lines(s, pose, size, pad))
+                    } else {
+                        let budget = if self.loops == 1 && self.sequence.count() == 1 { 0 }
+                                     else { self.limits.bytes - self.decoded_bytes(s) };
+                        cache.get(pose.frame, count, budget, || self.lines(s, pose, size, pad))
+                    };
                     if tty.resized() || tty.size() != size {
                         pending = true;
                         packet.clear();
@@ -317,7 +454,7 @@ mod tests {
                 let sprite = p.sprite((80,24)).unwrap();
                 for frame in [30,40,50,60,70] {
                     let plain = encode_rows(sprite, frame, p.glyph, p.color, Tint::None);
-                    assert_eq!(p.lines(sprite, frame, 80), plain);
+                    assert_eq!(p.lines(sprite, Pose { frame, x: 0, y: 0, light: 255 }, (80,24), (0,0)), plain);
                 }
             }
         }
@@ -342,6 +479,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn playlist_duration_and_preview() {
+        let options = crate::config::validate(serde_json::json!({
+            "animation": "shake,reverse,fade", "loops": 2, "seconds_per_turn": 1,
+            "keep": false, "color": "truecolor"
+        })).unwrap();
+        let player = Player::new(&options);
+        assert_eq!(player.duration(), 6.0);
+        assert_ne!(player.preview((42,25), 0.125), player.preview((42,25), 0.375));
+        let reverse = player.preview((42,25), 1.25);
+        let faded = player.preview((42,25), 2.0);
+        assert_ne!(reverse, faded);
+        assert_eq!(reverse.len(), faded.len());
+        let mut tty = Fake { size:(42,25), time:0.0, ticks:0, case:"normal", bytes:vec![] };
+        player.play(&mut tty).unwrap();
+        assert_eq!(tty.time, 6.0);
+    }
+
+    #[test]
+    fn info_layout_fits_visible_columns() {
+        let options = crate::config::defaults();
+        let mut player = Player::new(&options);
+        player.info = vec!["\x1b[36mOS\x1b[0m  Test".into(), "RAM  16".into()];
+        assert!(player.info_side(12, 4, 23));
+        assert!(!player.info_side(12, 4, 22));
+        player.info_layout = "compact".into();
+        assert_eq!(player.info_below(20).len(), 1);
+        assert_eq!(player.info_below(9).len(), 2);
+        assert_eq!(player.info_below(5), ["OS …", "RAM…"]);
     }
 
     #[test]

@@ -79,6 +79,23 @@ impl Terminal for Console {
         out.write_all(text.as_bytes())?;
         out.flush()
     }
+    fn key(&mut self) -> io::Result<Vec<u8>> {
+        let mut bytes=Vec::new();
+        loop {
+            let mut fd=libc::pollfd{fd:0,events:libc::POLLIN,revents:0};
+            let ready=unsafe{libc::poll(&mut fd,1,if bytes.is_empty(){80}else{30})};
+            if ready<0 && io::Error::last_os_error().kind()==io::ErrorKind::Interrupted {break;}
+            check(ready)?;
+            if ready==0 {break;}
+            let mut byte=0u8;
+            let n=unsafe{libc::read(0,(&mut byte as *mut u8).cast(),1)};
+            if n==0 {return Err(io::ErrorKind::UnexpectedEof.into());}
+            check(n as i32)?;
+            bytes.push(byte);
+            if bytes[0]!=27 || bytes.len()>=3 {break;}
+        }
+        Ok(bytes)
+    }
     fn wait(&mut self, seconds: f64) -> io::Result<bool> {
         let deadline = self.now() + seconds;
         // Atomically unblock signals while sleeping, even for an indefinite
@@ -166,6 +183,13 @@ fn supports_sixel(tty: &mut Console) -> io::Result<bool> {
         if version.starts_with(b"\x1bP>|xterm.js") { return Ok(false); }
     }
     Ok(true)
+}
+
+pub fn configure(options:&serde_json::Value)->io::Result<Option<serde_json::Value>> {
+    let mut tty=Console { start:Instant::now(),saved:None,handlers:vec![] };
+    if !crate::tui::usable(tty.size()) {return Err(io::ErrorKind::Unsupported.into());}
+    tty.prepare()?;
+    crate::tui::run(&mut tty,options)
 }
 
 pub fn run(options: &mut serde_json::Value, still: bool) -> io::Result<u8> {

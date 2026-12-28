@@ -2,6 +2,17 @@ Usage: kuai [command] [options]    Press any key to stop
   cfg  configure             Edit defaults
   in   install-hook          Install the startup block
   rm   uninstall-hook        Remove the startup block
+  cfg --text
+  -T, --theme NAME           builtin / NAME
+  th, theme                  list/ls | create/c | install/i | preview/p | set/s | export/e | reset/r
+  up, update                 [--check/-n | --beta/-b | --version/-v VERSION | --rollback/-r]
+  un, uninstall              dr, doctor
+  -U, --updates              manual / notify / download
+  -a, --animation            spin,reverse,pingpong,direction,fade,bounce,shake,random
+  -F, --fields               host,os,uptime,kernel,cpu,ram,gpu,disk,shell,terminal,desktop,colors
+  -D, --layout               side / compact / below
+  -A, --accent               plain / blue / cyan / green / pink / yellow
+  -b lucky                   80% green per launch
   -b, --tint COLOR           Bag color: green / yellow / red / gray
                              blue / purple / pink / orange / white / black
                              '#RRGGBB' / R,G,B (0..255) / random

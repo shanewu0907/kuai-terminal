@@ -2,6 +2,17 @@
   cfg  configure             修改預設值
   in   install-hook          安裝登入播放區塊
   rm   uninstall-hook        移除登入播放區塊
+  cfg --text
+  -T, --theme NAME           builtin / NAME
+  th, theme                  list/ls | create/c | install/i | preview/p | set/s | export/e | reset/r
+  up, update                 [--check/-n | --beta/-b | --version/-v VERSION | --rollback/-r]
+  un, uninstall              dr, doctor
+  -U, --updates              manual / notify / download
+  -a, --animation            spin,reverse,pingpong,direction,fade,bounce,shake,random
+  -F, --fields               host,os,uptime,kernel,cpu,ram,gpu,disk,shell,terminal,desktop,colors
+  -D, --layout               side / compact / below
+  -A, --accent               plain / blue / cyan / green / pink / yellow
+  -b lucky                   每次啟動有 80% 機率抽中綠色
   -b, --tint COLOR           包裝顏色 green / yellow / red / gray
                              blue / purple / pink / orange / white / black
                              '#RRGGBB' / R,G,B (0..255) / random

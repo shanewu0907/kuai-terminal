@@ -23,21 +23,21 @@ const DEFAULT_SELECTION: &[u8] = b"\n";
 const VIDEO_TIMEOUT: Duration = Duration::from_secs(90);
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let usage = "kuai theme list | install ZIP | create FILE [--name NAME] [--remove-bg] [--crop X,Y,W,H] [--resize WIDTHxHEIGHT] | preview NAME | set NAME | export NAME [ZIP] | reset";
+    let usage = "kuai theme list/ls | install/i ZIP | create/c FILE [--name NAME] [--remove-bg] [--crop X,Y,W,H] [--resize WIDTHxHEIGHT] | preview/p NAME | set/s NAME | export/e NAME [ZIP] | reset/r";
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         [] | ["-h" | "--help" | "help"] => println!("{usage}"),
         ["list" | "ls"] => list()?,
-        ["install" | "import", path] => install(Path::new(path))?,
-        ["create" | "new", input, flags @ ..] => create(Path::new(input), flags)?,
-        ["set" | "use", name] => {
+        ["install" | "import" | "i", path] => install(Path::new(path))?,
+        ["create" | "new" | "c", input, flags @ ..] => create(Path::new(input), flags)?,
+        ["set" | "use" | "s", name] => {
             load(name)?;
             save_selection(format!("{name}\n").as_bytes())?;
             println!("{} {name}", tr("已選用主題", "Selected theme"));
         }
-        ["export", name] => export(name, Path::new(&format!("{name}.zip")))?,
-        ["export", name, path] => export(name, Path::new(path))?,
-        ["reset" | "default"] => {
+        ["export" | "e", name] => export(name, Path::new(&format!("{name}.zip")))?,
+        ["export" | "e", name, path] => export(name, Path::new(path))?,
+        ["reset" | "default" | "r"] => {
             save_selection(DEFAULT_SELECTION)?;
             println!("{}", tr("已還原內建主題", "Restored the built-in theme"));
         }
@@ -67,7 +67,11 @@ pub fn selected() -> Result<Option<String>, String> {
     if name.is_empty() {
         return Ok(None);
     }
-    check_name(name)?;
+    // A previously selected theme may have been removed between versions.
+    let path = theme_path(name)?;
+    if !path.try_exists().map_err(|err| path_error(&path, err))? {
+        return Ok(None);
+    }
     Ok(Some(name.to_owned()))
 }
 
@@ -237,7 +241,7 @@ fn metadata(name: &str, frames: usize) -> Value {
 }
 
 fn export(name: &str, path: &Path) -> Result<(), String> {
-    let bytes = read_file(&theme_path(name)?, MAX_GIF)?;
+    let bytes = load(name)?;
     let info = metadata(name, validate_gif(&bytes)?);
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     for (entry, data) in [(METADATA_ENTRY, info.to_string().into_bytes()), (GIF_ENTRY, bytes)] {
@@ -256,7 +260,8 @@ fn gif_options(output: ColorOutput) -> DecodeOptions {
     options.set_color_output(output);
     options.set_memory_limit(gif::MemoryLimit::Bytes((MAX_PIXELS as u64 * 4).try_into().unwrap()));
     options.check_frame_consistency(true);
-    options.check_lzw_end_code(true);
+    // Accept FFmpeg GIFs that end a data block after the final pixel.
+    // The decoder still requires complete frames and enforces the canvas bounds.
     options
 }
 

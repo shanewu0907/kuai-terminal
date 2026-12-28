@@ -3,7 +3,7 @@ mod bitmap;
 mod rows;
 
 pub use bitmap::{Bitmap, to_bgra};
-pub use rows::{encode_rows,encode_pixels};
+pub use rows::{encode_lit, encode_pixels, encode_rows};
 use flate2::read::GzDecoder;
 use std::{cell::RefCell, io::Read, rc::Rc};
 

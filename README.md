@@ -13,6 +13,31 @@ A spinning green bag of Kuai Kuai for your terminal. In Taiwan, people sometimes
 
 **3.2.0** targets Linux x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS.
 
+## Local 4.0.0-beta.1
+
+The public installation instructions below still target 3.2.0. From source, run
+`cargo install --locked --path crates/kuai-terminal` and use `kuai`.
+See [native packaging](docs/packaging.md) for the local installers.
+
+| Try | What it does |
+| --- | --- |
+| `kuai -b lucky` | One roll per launch, 80% green, 20% divided equally among nine other fixed colors |
+| `kuai -G` | Show high-resolution GIF frames on SIXEL terminals, with a fallback to blocks. |
+| `kuai -8 -a spin,reverse,bounce,shake -s 2 -l 1` | Play one sequence, two seconds per effect. Also supports pingpong, direction, fade and random. |
+| `kuai -b rainbow -a pingpong -e` | Color animation in eco mode |
+| `kuai -i -F os,cpu,ram,disk,colors -D below -A cyan` | Select, order and style system info. Collection is off by default. |
+| `kuai cfg` | Arrow keys and Enter to edit and save, Esc to go back. Use `cfg --text` for prompts. |
+| `kuai -L en -w` | Save English. Without `-w`, overrides last for this run. |
+| `kuai th c cat.png --remove-bg --resize 220x250` | Build a theme from PNG or GIF. MP4 and WebM require FFmpeg with fd input. Optional `--crop X,Y,W,H`. |
+| `kuai th p cat` | Preview. Select with `th s cat`, export with `th e cat cat.zip`, import with `th i cat.zip`, restore with `th r`. |
+| `kuai dr` | Check installation, terminal and config |
+
+Standalone builds support `kuai up --check`, `up --beta`, `up --version VERSION`,
+`up --rollback` and `un`. Use the original package manager for managed
+installations. Portable builds cannot replace themselves.
+Updates default to manual. Set `-U notify -w` or `-U download -w` for daily
+checks outside SSH and login hooks. Installation requires confirmation.
+
 ## Install
 
 Choose one method. On **Ubuntu or Debian** (amd64 or arm64), this [script](https://github.com/shanewu0907/apt/blob/main/install.sh) adds the project's signed APT repository and installs Kuai. It requires curl and administrator access.

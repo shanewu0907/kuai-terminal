@@ -197,9 +197,9 @@ fn update_args(args: &[String]) -> Result<(bool, Channel<'_>), String> {
     while let Some(arg) = args.next() {
         let (key, value) = arg.split_once('=').map_or((arg, None), |(a, b)| (a, Some(b)));
         match (key, value) {
-            ("--check", None) if !check => check = true,
-            ("--beta", None) if matches!(channel, Channel::Stable) => channel = Channel::Beta,
-            ("--version", _) if matches!(channel, Channel::Stable) => {
+            ("--check" | "-n", None) if !check => check = true,
+            ("--beta" | "-b", None) if matches!(channel, Channel::Stable) => channel = Channel::Beta,
+            ("--version" | "-v", _) if matches!(channel, Channel::Stable) => {
                 let value = value.or_else(|| args.next()).ok_or_else(usage)?;
                 Version::parse(value).ok_or_else(usage)?;
                 channel = Channel::Exact(value);
@@ -382,19 +382,26 @@ fn executable(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn private_directory() -> fs::DirBuilder {
+    let builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut builder = builder;
+        builder.mode(0o700);
+        builder
+    }
+    #[cfg(not(unix))]
+    builder
+}
+
 struct Stage(PathBuf);
 
 impl Stage {
     fn new(directory: &Path) -> Result<Self, String> {
         let tick = SystemTime::now().duration_since(UNIX_EPOCH).map_err(error)?.as_nanos();
         let path = directory.join(format!(".stage-{}-{tick}", std::process::id()));
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&path).map_err(error)?;
+        private_directory().create(&path).map_err(error)?;
         Ok(Self(path))
     }
 }
@@ -416,13 +423,7 @@ struct State {
 impl State {
     fn open(exe: &Path) -> Result<Self, String> {
         let directory = exe.parent().ok_or_else(integrity)?.join(".kuai-update");
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&directory) {
+        match private_directory().create(&directory) {
             Ok(()) => {}
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
             Err(err) => return Err(error(err)),
@@ -694,7 +695,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
         "update" => {}
         _ => return Err(usage()),
     }
-    if args == ["--rollback"] {
+    if args == ["--rollback"] || args == ["-r"] {
         require_standalone(&exe)?;
         let state = State::open(&exe)?;
         let before = digest(&exe)?;
@@ -739,6 +740,25 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
         return Err(integrity());
     }
     replace(&state, &stage, &exe, &before, &binary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn channel_and_integrity() {
+        let data=br#"[{"tag_name":"v4.0.0-beta.2","draft":false,"prerelease":true},
+          {"tag_name":"v4.0.0-beta.11","draft":false,"prerelease":true},
+          {"tag_name":"v4.0.0","draft":true,"prerelease":false},
+          {"tag_name":"v3.2.0","draft":false,"prerelease":false}]"#;
+        assert_eq!(select(data,Channel::Stable).unwrap(),"3.2.0");
+        assert_eq!(select(data,Channel::Beta).unwrap(),"4.0.0-beta.11");
+        assert!(select(data,Channel::Exact("4.0.0")).is_err());
+        assert!(update_args(&["--version".into(),"../bad".into()]).is_err());
+        let line=format!("{}  kuai.tar.gz\n","ab".repeat(32));
+        assert!(lookup_checksum(line.as_bytes(),"kuai.tar.gz").is_ok());
+        assert!(lookup_checksum(line.repeat(2).as_bytes(),"kuai.tar.gz").is_err());
+    }
 }
 
 pub fn periodic(mode: &str) -> Result<Option<String>, String> {

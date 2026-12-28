@@ -25,9 +25,31 @@ with tempfile.TemporaryDirectory() as root:
         assert text == run("--lang",language,"--help") and "--max-memory" in text
     assert len({run("-h","-L",lang) for lang in ("zh-TW","zh-CN","ko","ja","en")}) == 5
     for tint in ("blue","purple","pink","orange","white","black","#ff69B4","255,105,180",
-                 "random","rainbow","cycle","breathing"):
+                 "random","lucky","rainbow","cycle","breathing"):
         run("-b",tint,"-w")
         assert run("conf","g","tint") == tint
+    run("-a","bounce,reverse,fade","-D","below","-F","ram,cpu","-A","blue","-U","notify","-w")
+    for setting, expected in (("animation","bounce,reverse,fade"),("fields","ram,cpu"),("layout","below"),("accent","blue"),("updates","notify")):
+        assert run("conf","g",setting) == expected
+    run("-a","spin,,random",code=2)
+    run("-F","ram,ram",code=2)
+    run("dr")
+    run("up","--version","bad",code=1)
+    run("conf","r")
+    assert run("th","ls") == "* builtin"
+    (home/"sample.gif").write_bytes(bytes.fromhex("47494638396101000100800000ff00000000002c00000000010001000002024401003b"))
+    run("th","create","sample.gif")
+    run("th","set","sample")
+    run("th","preview","builtin")
+    run("th","export","sample","bag.zip")
+    (home/"config/kuai-terminal/themes/sample.gif").unlink()
+    assert run("th","ls") == "* builtin"
+    run("th","install","bag.zip")
+    run("th","install","bag.zip",code=1)
+    run("th","p","sample")
+    run("th","reset")
+    run("th","preview","missing",code=1)
+    print("Animation, info settings, diagnostics, theme preview and ZIP round trip OK")
     run("-G","-w")
     assert run("conf","g","display") == "gif"
     run("--8bit","-w")

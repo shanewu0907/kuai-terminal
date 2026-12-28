@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 dest=${PREFIX:-"$HOME/.local"}/bin
-mkdir -p "$dest"
+(umask 022; mkdir -p "$dest")
 if [ -e "$dest/kuai" ] || [ -L "$dest/kuai" ] || command -v kuai >/dev/null 2>&1; then
     printf '%s\n' 'Existing kuai found. From the extracted directory, run ./kuai migrate --check then ./kuai migrate.' >&2
     exit 1

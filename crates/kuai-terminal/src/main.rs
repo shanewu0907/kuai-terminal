@@ -1,4 +1,15 @@
 mod config;
+mod motion;
+mod theme;
+mod system_info;
+mod tui;
+mod update;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
+#[cfg(unix)]
+use terminal as platform;
 mod tint;
 mod hook;
 mod player;
@@ -29,7 +40,9 @@ fn expand(key: &str) -> &str {
         "-w" => "--save", "-f" => "--fps", "-P" => "--performance",
         "-u" => "--max-cpu", "-M" => "--max-memory", "-e" => "--eco",
         "-B" => "--benchmark", "conf" => "config", "ps" => "preset",
-        "mg" => "migrate", _ => key,
+        "th" => "theme", "dr" => "doctor", "up" => "update", "un" => "uninstall",
+        "-T" => "--theme", "-F" => "--fields", "-D" => "--layout", "-A" => "--accent",
+        "-U" => "--updates", "mg" => "migrate", _ => key,
     }
 }
 
@@ -38,6 +51,8 @@ struct Args {
     command: Option<String>,
     shell: Option<String>,
     startup: bool,
+    theme: Option<String>,
+    text: bool,
     still: bool,
     save: bool,
     language: Option<String>,
@@ -50,12 +65,20 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
     let mut input = input.peekable();
     while let Some(token) = input.next() {
         let (key, inline) = token.split_once('=').map_or((token.as_str(),None), |(k,v)| (k,Some(v)));
-        let key = expand(key);
+        let key = if key == "-a" && (inline.is_some() || input.peek().is_some_and(|v| !v.starts_with('-'))) {
+            "--animation"
+        } else { expand(key) };
         let error = || format!("{} {token} (-h)", tr("參數無效或缺少數值", "Invalid or missing argument"));
         let mut value = || inline.map(str::to_owned).or_else(|| input.next()).ok_or_else(error);
         let field = key.trim_start_matches("--").replace('-', "_");
         let option = match key {
             "--lang" => { args.language = Some(value()?); continue; }
+            _ if matches!(args.command.as_deref(),Some("theme"|"update"|"doctor"|"uninstall")) => {
+                args.params.push(token);
+                continue;
+            }
+            "--text" if args.command.as_deref()==Some("configure") && inline.is_none() => {args.text=true;continue;}
+            "--theme" => {args.theme=Some(value()?);continue;}
             "--help" | "--version" if inline.is_none() => {
                 args.command = Some(key.to_owned());
                 return Ok(args);
@@ -75,7 +98,7 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
                 args.options.insert("performance".into(), json!("eco"));
                 continue;
             }
-            "--performance" => json!(value()?),
+            "--animation" | "--fields" | "--layout" | "--accent" | "--updates" | "--performance" => json!(value()?),
             "--max-cpu" | "--max-memory" | "--fps" => json!(value()?.parse::<i64>().map_err(|_| error())?),
             "--tint" => {
                 let tint = value()?;
@@ -119,7 +142,7 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
             }
             "--startup" => { args.startup = true; continue; }
             "--static" => { args.still = true; continue; }
-            "config" | "preset" | "migrate" | "--benchmark" |
+            "theme" | "update" | "doctor" | "uninstall" | "config" | "preset" | "migrate" | "--benchmark" |
             "configure" | "install-hook" | "uninstall-hook" => {
                 if args.command.is_some() { return Err(error()); }
                 args.command = Some(key.to_string());
@@ -129,6 +152,13 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
         };
         args.options.insert(field, option);
     }
+    if args.command.as_deref()==Some("theme") && args.params.first().is_some_and(|v| matches!(v.as_str(),"preview"|"p")) {
+        if args.params.len()!=2 || args.theme.is_some() {return Err(manage::usage());}
+        args.theme=args.params.pop();
+        args.command=None;
+    }
+    if args.theme.is_some() && (args.save || args.startup ||
+        !matches!(args.command.as_deref(),None|Some("--benchmark"))) {return Err(manage::usage());}
     if args.shell.is_some() && !matches!(args.command.as_deref(), Some("install-hook"|"uninstall-hook"|"migrate")) {
         return Err(tr("--shell 僅適用於 install-hook 或 uninstall-hook", "--shell requires install-hook or uninstall-hook").into());
     }
@@ -139,7 +169,9 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
 }
 
 fn interactive() -> bool {
-    io::stdout().is_terminal() && !matches!(env::var("TERM").unwrap_or_default().as_str(), ""|"dumb")
+    io::stdout().is_terminal() && match env::var("TERM").as_deref() {
+        Ok("dumb") => false, Ok("") | Err(_) => cfg!(windows), _ => true
+    }
 }
 
 fn merge(mut options: Value, args: Args) -> Result<Value,String> {
@@ -153,7 +185,33 @@ fn merge(mut options: Value, args: Args) -> Result<Value,String> {
     config::validate(options)
 }
 
+fn choose_theme(name:Option<&str>) -> Result<(),String> {
+    let saved;
+    let choice = match name {
+        Some(v) => Some(v),
+        None => {saved=theme::selected()?;saved.as_deref()}
+    };
+    match choice {
+        None | Some("builtin") => Ok(()),
+        Some(n) => graphics::select_theme(n),
+    }
+}
+
+fn configure(text:bool)->Result<u8,String>{
+    if text || !interactive() || !io::stdin().is_terminal() {return config::configure().map(|_|0);}
+    let settings=config::load().unwrap_or_else(|_|config::defaults());
+    choose_theme(None)?;
+    match platform::configure(&settings) {
+        Ok(Some(data))=>manage::save(&data)?,
+        Ok(None)=>(),
+        Err(e) if e.kind()==io::ErrorKind::Unsupported =>config::configure()?,
+        Err(e)=>return Err(e.to_string()),
+    }
+    Ok(0)
+}
+
 fn run(args: Args) -> Result<u8,String> {
+    let selected=args.theme.clone();
     let still = args.still;
     let save = args.save;
     let benchmark = args.command.as_deref() == Some("--benchmark");
@@ -177,7 +235,9 @@ fn run(args: Args) -> Result<u8,String> {
         settings
     } else {
         match args.command.as_deref() {
-            Some("configure") => return config::configure().map(|_| 0),
+            Some("configure") => return configure(args.text),
+            Some("theme") => return theme::run(&args.params).map(|_|0),
+            Some(cmd @ ("update"|"doctor"|"uninstall")) => return update::run(cmd,&args.params).map(|_|0),
             Some("config"|"preset") => return manage::run(args.command.as_deref().unwrap(), &args.params).map(|_| 0),
             Some("migrate") => return migrate::run(args.shell.as_deref(), &args.params).map(|_| 0),
             Some("--benchmark") => (),
@@ -190,6 +250,7 @@ fn run(args: Args) -> Result<u8,String> {
         }
     };
     if save { manage::save(&options)?; }
+    if benchmark || io::stdout().is_terminal() || selected.is_some() {choose_theme(selected.as_deref())?;}
     if benchmark { return perf::benchmark(&options).map(|_| 0); }
     // A Windows SSH client can pass TERM=dumb even when the integrated
     // terminal supports images. Only an explicit image request may probe it.
@@ -197,21 +258,20 @@ fn run(args: Args) -> Result<u8,String> {
         let mut out = io::stdout().lock();
         writeln!(out, "Kuai Kuai").map_err(|e| e.to_string())?;
         if options["info"] == true {
-            for line in player::info() { writeln!(out,"{line}").map_err(|e| e.to_string())?; }
+            for line in system_info::lines(&options,false) { writeln!(out,"{line}").map_err(|e| e.to_string())?; }
         }
         return Ok(0);
     }
-    #[cfg(unix)]
-    {
-        let signal = terminal::run(&mut options, still).map_err(|e| e.to_string())?;
-        Ok(if startup || signal == 0 { 0 } else { 128 + signal })
+    let mode=options["updates"].as_str().unwrap_or("manual").to_owned();
+    let check=(!startup && mode!="manual").then(||std::thread::spawn(move||update::periodic(&mode)));
+    let signal=platform::run(&mut options,still).map_err(|e|e.to_string())?;
+    if let Some(worker)=check {
+        match worker.join() {
+            Ok(Ok(Some(message))) | Ok(Err(message)) => eprintln!("kuai: {message}"),
+            _=>(),
+        }
     }
-    #[cfg(not(unix))]
-    {
-        let _ = (&mut options, still);
-        player::windows_static(&options).map_err(|e| e.to_string())?;
-        Ok(0)
-    }
+    Ok(if startup || signal==0 {0} else {128+signal})
 }
 
 fn main() -> ExitCode {

@@ -37,7 +37,7 @@ def terminal(args, action=None, code=0, shell=False, environment=None, reply=Non
         os.setsid()
         fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
-    resize(42, 25)
+    resize(90 if args == ["cfg"] else 42, 25)
     original = termios.tcgetattr(slave)
     command = ["bash", "--noprofile", "--rcfile", str(rc), "-ic", "printf SHELL_OK"] if shell else [exe, *args]
     result = bytearray()
@@ -62,6 +62,8 @@ def terminal(args, action=None, code=0, shell=False, environment=None, reply=Non
                 if action is not None and sync in result:
                     if action == "key":
                         os.write(master, b"x")
+                    elif action == "menu":
+                        os.write(master, b"\r\r\x1b[B\r\x1b[Dq")
                     elif action == "resize":
                         resize(26, 16)
                     else:
@@ -143,6 +145,15 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
         result = terminal(["-G","-s","0.75","-C"], action, 130 if action == signal.SIGINT else 0, reply=da)
         assert sixel in result and result.endswith(done)
     print("GIF, SIXEL, fallback, resize, key and interrupt OK")
+    saved = cfg.read_bytes()
+    menu = terminal(["cfg"], action="menu")
+    assert enter in menu and leave in menu and cfg.read_bytes() == saved
+    sample = home / "sample.gif"
+    sample.write_bytes(bytes.fromhex("47494638396101000100800000ff00000000002c00000000010001000002024401003b"))
+    run("th","create",str(sample))
+    assert terminal(["-T","sample","-S"]) != classic
+    assert sixel in terminal(["-G","-T","sample","-b","lucky","-a","bounce,fade","-l","1"], reply=b"\x1b[?1;2;4c")
+    assert enter in terminal(["-T","sample","-b","rainbow","-a","shake,reverse","-l","1"])
     assert run("-L", "en", "-h").startswith(b"Usage:")
     assert run("-h", "--lang=en").isascii()
     assert run("-vb", code=2) == b""
