@@ -11,11 +11,11 @@ A spinning green bag of Kuai Kuai for your terminal. In Taiwan, people sometimes
 
 ![Rotation preview from the original artwork](docs/media/rotation.gif)
 
-**3.2.0** targets Linux x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS.
+**4.0.0** supports Windows and Linux on x86-64 and ARM64, plus Intel and Apple Silicon Macs. See [Releases](https://github.com/shanewu0907/kuai-terminal/releases) for downloads and SHA256SUMS.
 
-## Local 4.0.0-beta.1
+## What’s new in 4.0
 
-The public installation instructions below still target 3.2.0. From source, run
+[Install a prebuilt package](#install) or build from source with
 `cargo install --locked --path crates/kuai-terminal` and use `kuai`.
 See [native packaging](docs/packaging.md) for the local installers.
 
@@ -40,7 +40,9 @@ checks outside SSH and login hooks. Installation requires confirmation.
 
 ## Install
 
-Choose one method. On **Ubuntu or Debian** (amd64 or arm64), this [script](https://github.com/shanewu0907/apt/blob/main/install.sh) adds the project's signed APT repository and installs Kuai. It requires curl and administrator access.
+On **Windows**, download the [x64 ZIP](https://github.com/shanewu0907/kuai-terminal/releases/download/v4.0.0/kuai-terminal-4.0.0-windows-x86_64.zip) or [ARM64 ZIP](https://github.com/shanewu0907/kuai-terminal/releases/download/v4.0.0/kuai-terminal-4.0.0-windows-arm64.zip), extract it and run `.\kuai.exe` in PowerShell. A [PowerShell installer](docs/packaging.md) is also available.
+
+The signed APT feed updates separately and may lag behind GitHub Releases. On **Ubuntu or Debian** (amd64 or arm64), this [script](https://github.com/shanewu0907/apt/blob/main/install.sh) adds the project's signed APT repository and installs Kuai. It requires curl and administrator access.
 
 ~~~sh
 curl -fsSL https://shanewu0907.github.io/apt/install.sh | sh
@@ -65,7 +67,7 @@ With a current stable Rust toolchain, run this from the source root.
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-For a new installation from a verified 3.2 archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. Use the signed APT repository for Debian packages. The original 3.2.0 release .deb files lack a required directory. APT revision 3.2.0-1 fixes the packaging.
+For a new installation from a verified Linux or macOS archive, extract it and run `sh install.sh` inside its directory. It installs `~/.local/bin/kuai`. Add that directory to PATH if needed. Use the signed APT repository for Debian packages.
 
 For an existing user installation, run the **new** executable from its extracted directory. First inspect the paths and hashes.
 
@@ -78,7 +80,7 @@ Migration handles an existing `~/.local/bin/kuai` file or pipx link and only rep
 
 ## Choose a color
 
-### Image mode in 4.0.0-alpha.4 (Linux and macOS)
+### Image mode
 
 `kuai -G` or `kuai --gif` plays the bundled 100-frame GIF at up to 320×378 via SIXEL. Use at least 41 columns and 25 rows. Combine it with `-b rainbow` or `-e` for slower connections. If the terminal does not report SIXEL support, playback falls back to the original character renderer. Select it directly with `kuai -8` or `kuai --8bit`. This is independent of `-c 256`. Save with `kuai conf s display gif` or `kuai conf s display 8bit`.
 
@@ -86,7 +88,7 @@ Over SSH, support depends on the client terminal. In VS Code enable `terminal.in
 
 The GIF has a transparent background. After enabling terminal images in VS Code, create a new terminal and reconnect over SSH. If the image renderer is unavailable, use `-8` for character output.
 
-**4.0.0-alpha.1 preview** · The stable APT package still provides the original four colors. In the alpha build, `-b` also accepts blue, purple, pink, orange, white, black, six-digit HEX and decimal RGB. Only the green wrapper is recolored. Use `-c truecolor` for full color.
+In 4.0, `-b` also accepts blue, purple, pink, orange, white, black, six-digit HEX and decimal RGB. Only the green wrapper is recolored. Use `-c truecolor` for full color.
 
 ```sh
 kuai -b rainbow -s 4 -l 2
@@ -97,7 +99,7 @@ kuai -b '#FF69B4'
 kuai -b 255,105,180
 ```
 
-Rainbow moves a gradient across the bag, breathing pulses the green brightness, and cycle changes the whole wrapper hue. Each repeats once per turn. Static mode uses the first frame. Random chooses once per run. Save a mode with `kuai conf s tint rainbow`, or restore green with `kuai conf r tint`. Windows currently displays a still frame. Keep alpha settings separate from 3.2, which cannot read the new colors.
+Rainbow moves a gradient across the bag, breathing pulses the green brightness, and cycle changes the whole wrapper hue. Each repeats once per turn. Static mode uses the first frame. Random chooses once per run. Save a mode with `kuai conf s tint rainbow`, or restore green with `kuai conf r tint`. Export your settings before switching back to 3.2, which cannot read the new colors.
 
 ![Green, yellow, red and gray front frames rendered by kuai-render](docs/media/colors.png)
 

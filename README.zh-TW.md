@@ -6,11 +6,11 @@
 
 ![旋轉動畫預覽](docs/media/rotation.gif)
 
-**3.2.0** 適用於 Linux x86_64、Linux ARM64、macOS Intel 和 Apple Silicon。請到 [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases) 下載套件與 SHA256SUMS。
+**4.0.0** 支援 Windows、Linux 的 x64 和 ARM64，以及 Intel 和 Apple Silicon Mac。請到 [GitHub Releases](https://github.com/shanewu0907/kuai-terminal/releases) 下載套件與 SHA256SUMS。
 
-## 4.0.0-beta.1 測試版
+## 4.0 新功能
 
-下方公開安裝方式仍是 3.2.0。原始碼可在專案根目錄用 `cargo install --locked --path crates/kuai-terminal` 安裝成 `kuai`。[其他平台的封裝說明](docs/packaging.md)
+原始碼可在專案根目錄用 `cargo install --locked --path crates/kuai-terminal` 安裝成 `kuai`。[其他平台的封裝說明](docs/packaging.md)
 
 | 指令 | 用途 |
 | --- | --- |
@@ -30,7 +30,9 @@
 
 ## 快速安裝
 
-請選一種方式。**Ubuntu 或 Debian**（amd64、arm64）使用下方指令即可加入專案的簽章 APT 來源並安裝。需要 curl 和管理員權限，可先[檢視腳本](https://github.com/shanewu0907/apt/blob/main/install.sh)。
+**Windows** 請下載 [x64 ZIP](https://github.com/shanewu0907/kuai-terminal/releases/download/v4.0.0/kuai-terminal-4.0.0-windows-x86_64.zip) 或 [ARM64 ZIP](https://github.com/shanewu0907/kuai-terminal/releases/download/v4.0.0/kuai-terminal-4.0.0-windows-arm64.zip)，解壓縮後在該資料夾用 PowerShell 執行 `.\kuai.exe`，也可以用 [PowerShell 安裝腳本](docs/packaging.md)。
+
+APT 需另外簽章，版本可能比 GitHub Releases 晚上架。**Ubuntu 或 Debian**（amd64、arm64）使用下方指令即可加入專案的簽章 APT 來源並安裝。需要 curl 和管理員權限，可先[檢視腳本](https://github.com/shanewu0907/apt/blob/main/install.sh)。
 
 ~~~sh
 curl -fsSL https://shanewu0907.github.io/apt/install.sh | sh
@@ -55,7 +57,7 @@ curl -fsSL https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/inst
 cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 ```
 
-新安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。原始 3.2.0 的 .deb 缺少必要目錄。Debian 或 Ubuntu 請用上方 APT 來源安裝已修正的 3.2.0-1。
+Linux 和 macOS 手動安裝請核對下載檔與 `SHA256SUMS`，解壓縮後在資料夾內執行 `sh install.sh`。程式會放到 `~/.local/bin/kuai`，請確認這個目錄在 PATH 中。
 
 若已有 `~/.local/bin/kuai`，請用解壓縮後的新版執行檔檢查遷移計畫，確認輸出的路徑與雜湊後再執行第二行。
 
@@ -68,7 +70,7 @@ cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 
 ## 換色與播放
 
-### 4.0.0-alpha.4 圖片模式（Linux、macOS）
+### 圖片模式
 
 ```sh
 kuai -G                  # 內嵌 GIF，最高 320×378
@@ -81,7 +83,7 @@ kuai conf s display gif  # 儲存偏好，改回用 kuai conf s display 8bit
 
 GIF 已去背。VS Code 啟用終端圖片後，請新增終端機再重新 SSH 連線。若無法顯示圖片，可用 `-8` 切回字元動畫。
 
-**4.0.0-alpha.1 預覽版**　目前 APT 穩定版仍是原本四色。預覽版的 `-b` 新增 blue、purple、pink、orange、white、black、六位 HEX 與十進位 RGB。只替換綠色包裝區域，可搭配 `-c truecolor`。
+4.0 的 `-b` 新增 blue、purple、pink、orange、white、black、六位 HEX 與十進位 RGB。只替換綠色包裝區域，可搭配 `-c truecolor`。
 
 ```sh
 kuai -b rainbow -s 4 -l 2   # 彩虹漸變，四秒一圈，共兩圈
@@ -92,7 +94,7 @@ kuai -b '#FF69B4'           # 粉紅色 HEX
 kuai -b 255,105,180         # 等價 RGB
 ```
 
-動態效果每圈重複一次。靜態模式取正面第一幀，Windows 目前只顯示靜態圖。用 `kuai conf s tint rainbow` 設定預設效果，`kuai conf r tint` 恢復原版綠色。3.2 無法讀取新增色彩設定，測試預覽版請分開使用設定目錄。
+動態效果每圈重複一次。靜態模式取正面第一幀。用 `kuai conf s tint rainbow` 設定預設效果，`kuai conf r tint` 恢復原版綠色。3.2 無法讀取新增色彩設定，降版前請先匯出設定。
 
 ![由 Rust 實際輸出的綠、黃、紅、灰四種包裝](docs/media/colors.png)
 

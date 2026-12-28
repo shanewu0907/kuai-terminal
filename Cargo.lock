@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "kuai-terminal"
-version = "4.0.0-beta.1"
+version = "4.0.0"
 dependencies = [
  "gif",
  "kuai-render",

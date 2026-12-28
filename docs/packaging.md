@@ -22,13 +22,13 @@ the latest stable release after its Windows packages are published.
 & ([ScriptBlock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/shanewu0907/kuai-terminal/main/install.ps1)))
 ```
 
-To select a particular release, add `-Version 4.0.0-beta.1` to the command and use
+To select a particular release, add `-Version 4.0.0` to the command and use
 a published version that has packages for Windows. For local artifacts, keep the
 original archive name and pass the archive and its SHA256SUMS to the checked-out
 script.
 
 ```powershell
-.\install.ps1 -Archive .\out\kuai-terminal-4.0.0-beta.1-windows-x86_64.tar.gz -ChecksumFile .\out\SHA256SUMS
+.\install.ps1 -Archive .\out\kuai-terminal-4.0.0-windows-x86_64.tar.gz -ChecksumFile .\out\SHA256SUMS
 ```
 
 The script checks the archive hash and processor, then installs
