@@ -55,9 +55,9 @@ fn color(mode: &str) -> Color {
 pub struct Player {
     glyph: Glyph,
     color: Color,
-    tint: Tint,
+    pub(crate) tint: Tint,
     height: Option<u16>,
-    info: Vec<String>,
+    pub(crate) info: Vec<String>,
     seconds: f64,
     loops: u64,
     keep: bool,
@@ -91,18 +91,17 @@ impl RowCache {
 
 impl Player {
     pub fn new(o: &Value) -> Self {
+        let tint = crate::tint::Choice::parse(o["tint"].as_str().unwrap_or("green"))
+            .expect("validated tint").resolve();
         let glyph = match o["glyph"].as_str() {
+            Some("auto") if matches!(tint, Tint::Custom(_) | Tint::Rainbow | Tint::Breathing | Tint::Cycle)
+                => Glyph::Quadrant,
             Some("quadrant") => Glyph::Quadrant,
             Some("sextant") => Glyph::Sextant,
             _ => Glyph::Half,
         };
         Self {
-            tint: match o["tint"].as_str() {
-                Some("yellow") => Tint::Yellow,
-                Some("red") => Tint::Red,
-                Some("gray") => Tint::Gray,
-                _ => Tint::None,
-            },
+            tint,
             glyph, color: color(o["color"].as_str().unwrap()),
             height: if o["size_mode"] == "fixed" { o["height"].as_u64().map(|n| n as u16) } else { None },
             info: if o["info"] == true { info() } else { vec![] },
@@ -298,8 +297,51 @@ mod tests {
         let green = encode_rows(original, original.front, Glyph::Half, Color::Truecolor, Tint::None);
         assert_eq!(frame("green"), green.join("\n") + "\n");
         let frames: std::collections::HashSet<_> =
-            ["green","yellow","red","gray"].map(frame).into_iter().collect();
-        assert_eq!(frames.len(), 4);
+            ["green","yellow","red","gray","blue","purple","pink","orange","white","black",
+             "rainbow","cycle","breathing"].map(frame).into_iter().collect();
+        assert_eq!(frames.len(), 13);
+        assert_eq!(frame("pink"), frame("#ff69B4"));
+        assert_eq!(frame("pink"), frame("255,105,180"));
+    }
+
+    #[test]
+    fn back_keeps_original_print_at_the_same_resolution() {
+        for glyph in ["auto", "half", "quadrant", "sextant"] {
+            for mode in ["truecolor","256","mono"] {
+                let settings = crate::config::validate(serde_json::json!({
+                    "tint":"rainbow", "glyph":glyph, "color":mode
+                })).unwrap();
+                let p = Player::new(&settings);
+                if glyph == "auto" { assert_eq!(p.glyph, Glyph::Quadrant); }
+                if glyph == "half" { assert_eq!(p.glyph, Glyph::Half); }
+                let sprite = p.sprite((80,24)).unwrap();
+                for frame in [30,40,50,60,70] {
+                    let plain = encode_rows(sprite, frame, p.glyph, p.color, Tint::None);
+                    assert_eq!(p.lines(sprite, frame, 80), plain);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn effects_respect_terminal_color_and_resource_limits() {
+        for effect in ["rainbow","cycle","breathing"] {
+            for mode in ["mono","256","truecolor"] {
+                let p = Player::new(&crate::config::validate(serde_json::json!({
+                    "color":mode, "tint":effect, "max_memory":16, "seconds_per_turn":1,
+                    "loops":2, "fps":10, "keep":false
+                })).unwrap());
+                let mut tty = Fake {size:(42,25),time:0.0,ticks:0,case:"normal",bytes:vec![]};
+                p.play(&mut tty).unwrap();
+                let output = String::from_utf8(tty.bytes).unwrap();
+                assert_eq!(tty.ticks, 20);
+                assert_eq!(output.contains("\x1b[38;2;"), mode=="truecolor");
+                assert_eq!(output.contains("\x1b[38;5;"), mode=="256");
+                if mode=="mono" {
+                    assert!(!p.front((42,25)).contains('\x1b'));
+                }
+            }
+        }
     }
 
     #[test]

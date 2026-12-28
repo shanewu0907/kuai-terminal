@@ -24,6 +24,30 @@ with tempfile.TemporaryDirectory() as root:
         text = run("-h",extra={"LC_ALL":system})
         assert text == run("--lang",language,"--help") and "--max-memory" in text
     assert len({run("-h","-L",lang) for lang in ("zh-TW","zh-CN","ko","ja","en")}) == 5
+    for tint in ("blue","purple","pink","orange","white","black","#ff69B4","255,105,180",
+                 "random","rainbow","cycle","breathing"):
+        run("-b",tint,"-w")
+        assert run("conf","g","tint") == tint
+    run("-G","-w")
+    assert run("conf","g","display") == "gif"
+    run("--8bit","-w")
+    assert run("conf","g","display") == "8bit"
+    run("conf","s","display","gif")
+    run("-8","-w")
+    assert run("conf","g","display") == "8bit"
+    run("conf","s","tint","rainbow")
+    run("ps","s","rainbow")
+    run("conf","e","rainbow.json")
+    run("conf","r","tint")
+    run("ps","o","rainbow")
+    assert run("conf","g","tint") == "rainbow"
+    run("ps","d","rainbow")
+    run("conf","r","tint")
+    run("conf","i","rainbow.json")
+    run("-b","#ff66gg","-w",code=2)
+    run("conf","s","tint","0,256,1",code=1)
+    assert run("conf","g","tint") == "rainbow"
+    print("Tint presets, import/export and invalid color handling OK")
     run("-b","red","-L","ja","--save","--fps","15","--max-cpu","8","--max-memory","16")
     assert run("-h") == run("-L","ja","-h")
     assert run("-h",extra={"KUAI_LANG":"ko"}) == run("-L","ko","-h")

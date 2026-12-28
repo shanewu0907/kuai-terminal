@@ -1,6 +1,6 @@
 [package]
 name = "kuai-terminal"
-version = "3.2.0"
+version = "4.0.0-beta.1"
 edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
@@ -10,8 +10,12 @@ name = "kuai"
 path = "src/main.rs"
 
 [dependencies]
+gif = { version = "0.14", default-features = false, features = ["std", "color_quant"] }
 kuai-render = { path = "../kuai-render" }
 serde_json = "1"
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+png = "0.17"
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 sha2 = "0.10"
 unicode-width = "0.2"
 

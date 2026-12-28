@@ -53,6 +53,27 @@ Migration handles an existing `~/.local/bin/kuai` file or pipx link and only rep
 
 ## Choose a color
 
+### Image mode in 4.0.0-alpha.4 (Linux and macOS)
+
+`kuai -G` or `kuai --gif` plays the bundled 100-frame GIF at up to 320×378 via SIXEL. Use at least 41 columns and 25 rows. Combine it with `-b rainbow` or `-e` for slower connections. If the terminal does not report SIXEL support, playback falls back to the original character renderer. Select it directly with `kuai -8` or `kuai --8bit`. This is independent of `-c 256`. Save with `kuai conf s display gif` or `kuai conf s display 8bit`.
+
+Over SSH, support depends on the client terminal. In VS Code enable `terminal.integrated.enableImages` and keep GPU acceleration set to auto or on. Some Linux consoles and Ubuntu terminals support only character output.
+
+The GIF has a transparent background. After enabling terminal images in VS Code, create a new terminal and reconnect over SSH. If the image renderer is unavailable, use `-8` for character output.
+
+**4.0.0-alpha.1 preview** · The stable APT package still provides the original four colors. In the alpha build, `-b` also accepts blue, purple, pink, orange, white, black, six-digit HEX and decimal RGB. Only the green wrapper is recolored. Use `-c truecolor` for full color.
+
+```sh
+kuai -b rainbow -s 4 -l 2
+kuai -b breathing
+kuai -b cycle
+kuai -b random
+kuai -b '#FF69B4'
+kuai -b 255,105,180
+```
+
+Rainbow moves a gradient across the bag, breathing pulses the green brightness, and cycle changes the whole wrapper hue. Each repeats once per turn. Static mode uses the first frame. Random chooses once per run. Save a mode with `kuai conf s tint rainbow`, or restore green with `kuai conf r tint`. Windows currently displays a still frame. Keep alpha settings separate from 3.2, which cannot read the new colors.
+
 ![Green, yellow, red and gray front frames rendered by kuai-render](docs/media/colors.png)
 
 ```sh

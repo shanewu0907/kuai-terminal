@@ -111,16 +111,21 @@ pub fn benchmark(options: &Value) -> Result<(), String> {
     let before = usage();
     let mut sink = Sink { start: Instant::now(), skipped_wait: 0.0, bytes: 0, frames: 0 };
     let player = Player::new(&opts);
-    player.play(&mut sink).map_err(|e| e.to_string())?;
+    let gif = opts["display"] == "gif";
+    if gif {
+        crate::graphics::play(&mut sink, &player, &opts, false).map_err(|e| e.to_string())?;
+    } else {
+        player.play(&mut sink).map_err(|e| e.to_string())?;
+    }
     let elapsed = sink.start.elapsed().as_secs_f64();
     let after = usage();
     let cpu_ms = after.cpu_ms.zip(before.cpu_ms).map(|(end, start)| end - start);
     let metrics = json!({
-        "mode": "offline", "columns": 80, "rows": 24, "loops": 2,
+        "mode": "offline", "display": opts["display"], "columns": 80, "rows": 24, "loops": 2,
         "performance": opts["performance"], "glyph": opts["glyph"], "color": opts["color"],
         "fps_limit": player.limits.fps, "cpu_target_percent": player.limits.cpu * 100.0,
         "cache_limit_bytes": player.limits.bytes,
-        "decoded_bytes": player.sprite(sink.size()).map_or(0, |s| s.decoded_bytes()),
+        "decoded_bytes": if gif { crate::graphics::DECODED } else { player.sprite(sink.size()).map_or(0, |s| s.decoded_bytes()) },
         "frames": sink.frames, "bytes": sink.bytes, "elapsed_ms": elapsed * 1000.0,
         "simulated_seconds": elapsed + sink.skipped_wait,
         "cpu_ms": cpu_ms, "peak_rss_bytes": after.peak_rss_bytes,

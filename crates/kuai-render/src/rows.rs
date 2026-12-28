@@ -131,11 +131,22 @@ impl Ink {
 
 /// Render one frame without line separators. Use the glyph passed to select().
 pub fn encode_rows(s: &Sprite, frame: usize, glyph: Glyph, color: Color, tint: Tint) -> Vec<String> {
+    let data = s.frame(frame);
+    encode_pixels(s,frame,glyph,color,tint,255,|i,t| data.pixel(i,t))
+}
+
+/// Encode a custom image sampled at the same resolution as a built-in sprite.
+pub fn encode_pixels(s: &Sprite, frame: usize, glyph: Glyph, color: Color, tint: Tint, light:u8,
+    mut sample: impl FnMut(usize,Tint)->([u8;3],u8)) -> Vec<String> {
     let (sx, sy) = glyph.grid();
     assert_eq!((s.width % sx, s.height % sy), (0, 0));
-    let data = s.frame(frame);
+    // Resolve once per source row, never per pixel.
     let mut rows = Vec::with_capacity(s.height / sy);
     for y in (0..s.height).step_by(sy) {
+        let mut colors_by_row = [tint; 3];
+        for (offset, color) in colors_by_row[..sy].iter_mut().enumerate() {
+            *color = tint.row(s, frame, y + offset);
+        }
         let mut row = String::new();
         let (mut last_fg, mut last_bg) = (None, None);
         for x in (0..s.width).step_by(sx) {
@@ -143,8 +154,8 @@ pub fn encode_rows(s: &Sprite, frame: usize, glyph: Glyph, color: Color, tint: T
             let colors = &mut pixels[..sx*sy];
             let mut coverage = 0;
             for (i, rgb) in colors.iter_mut().enumerate() {
-                let (pixel, alpha) = data.pixel((y+i/sx)*s.width + x+i%sx, tint);
-                *rgb = pixel;
+                let (pixel, alpha) = sample((y+i/sx)*s.width + x+i%sx, colors_by_row[i/sx]);
+                *rgb = if light==255 {pixel} else {pixel.map(|v| ((v as u16*light as u16+127)/255) as u8)};
                 if alpha != 0 { coverage |= 1 << i; }
             }
             if color == Color::Mono {

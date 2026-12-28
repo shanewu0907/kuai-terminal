@@ -115,6 +115,6 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/kuai-terminal/Cargo.toml", "rb"))["package"]["version"])')
           flags=()
-          if [[ $version == *-beta.* ]]; then flags+=(--prerelease); fi
+          if [[ $version == *-alpha.* || $version == *-beta.* ]]; then flags+=(--prerelease); fi
           gh release create "v$version" --draft "${flags[@]}" --target "$GITHUB_SHA" \
             --title "kuai-terminal $version" --generate-notes --notes-file packaging/notes.md assets-out/*

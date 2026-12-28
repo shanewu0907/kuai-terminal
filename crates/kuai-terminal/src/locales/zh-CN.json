@@ -27,7 +27,7 @@
   "Keep front frame y/n": "结束后保留正面帧 y/n",
   "Terminal colors (auto, truecolor, 256, mono)": "颜色模式（auto、truecolor、256、mono）",
   "Glyph (auto, sextant, quadrant, half)": "字符模式（auto、sextant、quadrant、half）",
-  "Bag color (green, yellow, red, gray)": "包装颜色（green、yellow、red、gray）",
+  "Bag color (see kuai -h)": "包装颜色（选项见 kuai -h）",
   "Terminal I/O error": "终端读写错误",
   ": ": "：",
   "Cancelled. Settings unchanged.": "已取消，设置保持不变。",

@@ -128,14 +128,67 @@ impl Terminal for Console {
     }
 }
 
+fn query(tty: &mut Console, request: &str, end: u8) -> io::Result<Vec<u8>> {
+    tty.write(request)?;
+    let deadline = tty.now() + 0.45;
+    let mut reply = Vec::new();
+    while reply.len() < 128 && !tty.stopped() {
+        let ms = ((deadline - tty.now()) * 1000.0).ceil() as i32;
+        if ms <= 0 { break; }
+        let mut fd = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
+        if unsafe { libc::poll(&mut fd, 1, ms) } <= 0 { break; }
+        let mut byte = 0u8;
+        if unsafe { libc::read(0, (&mut byte as *mut u8).cast(), 1) } != 1 { break; }
+        reply.push(byte);
+        if byte == end { return Ok(reply); }
+        if reply[0] != 27 { break; }
+    }
+    Ok(Vec::new())
+}
+
+fn supports_sixel(tty: &mut Console) -> io::Result<bool> {
+    if tty.saved.is_none() { return Ok(false); }
+    let reply = query(tty,"\x1b[c",b'c')?;
+    let Some(params) = reply.strip_prefix(b"\x1b[?").and_then(|v| v.strip_suffix(b"c")) else {
+        return Ok(false);
+    };
+    if !params.split(|&b| b==b';').skip(1).any(|p| p==b"4") {
+        return Ok(false);
+    }
+    // ConPTY can report SIXEL even when the xterm.js image addon is off.
+    // Ask the frontend for its own color register count in this case.
+    if params == b"61;4" {
+        let response = query(tty,"\x1b[?1;1;0S",b'S')?;
+        if let Some(count) = response.strip_prefix(b"\x1b[?1;0;").and_then(|v| v.strip_suffix(b"S")) {
+            return Ok(std::str::from_utf8(count).ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0) >= 256);
+        }
+        let version = query(tty,"\x1b[>q",b'\\')?;
+        if version.starts_with(b"\x1bP>|xterm.js") { return Ok(false); }
+    }
+    Ok(true)
+}
+
 pub fn run(options: &mut serde_json::Value, still: bool) -> io::Result<u8> {
     let mut tty = Console { start: Instant::now(), saved: None, handlers: vec![] };
     let player = Player::new(options);
-    if still || player.sprite(tty.size()).is_none() || unsafe { libc::tcgetpgrp(1) != libc::getpgrp() } {
+    let foreground = unsafe { libc::tcgetpgrp(1) == libc::getpgrp() };
+    let mut prepared = false;
+    if options["display"] == "gif" && foreground && io::stdin().is_terminal() {
+        tty.prepare()?;
+        prepared = true;
+        if supports_sixel(&mut tty)? {
+            crate::graphics::play(&mut tty, &player, options, still)?;
+            return Ok(match STOP.load(Relaxed) { libc::SIGTSTP => 0, sig => sig as u8 });
+        }
+    }
+    if prepared && !crate::interactive() {
+        return tty.write("Kuai Kuai\n").map(|_| 0);
+    }
+    if still || player.sprite(tty.size()).is_none() || !foreground {
         player.still(&mut tty)?;
         return Ok(0);
     }
-    tty.prepare()?;
+    if !prepared { tty.prepare()?; }
     player.play(&mut tty)?;
     Ok(match STOP.load(Relaxed) { libc::SIGTSTP => 0, sig => sig as u8 })
 }

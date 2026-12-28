@@ -27,7 +27,7 @@
   "Keep front frame y/n": "종료 후 정면 이미지 유지 y/n",
   "Terminal colors (auto, truecolor, 256, mono)": "터미널 색상(auto, truecolor, 256, mono)",
   "Glyph (auto, sextant, quadrant, half)": "문자 모드(auto, sextant, quadrant, half)",
-  "Bag color (green, yellow, red, gray)": "포장 색상(green, yellow, red, gray)",
+  "Bag color (see kuai -h)": "포장 색상(kuai -h 참고)",
   "Terminal I/O error": "터미널 입출력 오류",
   ": ": ": ",
   "Cancelled. Settings unchanged.": "취소했습니다. 설정은 변경되지 않았습니다.",

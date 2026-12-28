@@ -15,7 +15,13 @@ pub fn defaults() -> Value {
         "keep": true,
         "color": "auto",
         "glyph": "auto",
+        "display": "8bit",
         "tint": "green",
+        "animation": "spin",
+        "updates": "manual",
+        "fields": "host,os,uptime",
+        "layout": "side",
+        "accent": "plain",
         "size_mode": "auto",
         "playback": "once",
         "cooldown": 600,
@@ -64,6 +70,11 @@ pub fn current_config_path() -> Result<PathBuf, String> {
 
 fn check(key: &str, value: &Value) -> Result<(), String> {
     let (valid, hint) = match key {
+        "animation" => (value.as_str().is_some_and(crate::motion::valid), crate::motion::NAMES),
+        "updates" => (matches!(value.as_str(), Some("manual"|"notify"|"download")), "manual / notify / download"),
+        "fields" => (value.as_str().is_some_and(crate::system_info::valid), crate::system_info::FIELDS),
+        "layout" => (matches!(value.as_str(), Some("side"|"below"|"compact")), "side / below / compact"),
+        "accent" => (matches!(value.as_str(), Some("plain"|"green"|"blue"|"cyan"|"yellow"|"pink")), "plain / green / blue / cyan / yellow / pink"),
         "playback" => (
             matches!(value.as_str(), Some("once" | "always" | "cooldown")),
             "once / always / cooldown",
@@ -100,7 +111,8 @@ fn check(key: &str, value: &Value) -> Result<(), String> {
             matches!(value.as_str(), Some("auto" | "truecolor" | "256" | "mono")),
             tr("auto、truecolor、256 或 mono", "auto, truecolor, 256 or mono"),
         ),
-        "tint" => (matches!(value.as_str(), Some("green"|"yellow"|"red"|"gray")), "green / yellow / red / gray"),
+        "tint" => (value.as_str().and_then(crate::tint::Choice::parse).is_some(), crate::tint::HINT),
+        "display" => (matches!(value.as_str(), Some("8bit" | "gif")), "8bit / gif"),
         "glyph" => (
             matches!(
                 value.as_str(),
@@ -188,7 +200,7 @@ fn questions() -> [(&'static str, &'static str); 10] { [
     ("keep", tr("結束後保留正面影格 y/n", "Keep front frame y/n")),
     ("color", tr("色彩模式（auto、truecolor、256、mono）", "Terminal colors (auto, truecolor, 256, mono)")),
     ("glyph", tr("字元模式（auto、sextant、quadrant、half）", "Glyph (auto, sextant, quadrant, half)")),
-    ("tint", tr("包裝顏色（green、yellow、red、gray）", "Bag color (green, yellow, red, gray)")),
+    ("tint", tr("包裝顏色（選項見 kuai -h）", "Bag color (see kuai -h)")),
 ] }
 
 fn display_answer(value: &Value) -> String {
@@ -352,7 +364,7 @@ mod tests {
             json!({"info": 1}),
             json!({"keep": null}),
             json!({"color": 256}),
-            json!({"tint":"blue"}),
+            json!({"tint":"ultraviolet"}),
             json!({"glyph": "invalid"}),
             json!({"glyph": 6}),
             json!({"size_mode": "other"}),
@@ -394,9 +406,10 @@ mod tests {
         assert_eq!(
             actual,
             json!({
+                "animation":"spin","updates":"manual","fields":"host,os,uptime","layout":"side","accent":"plain",
                 "scope": "manual", "seconds_per_turn": 2.5, "loops": 0,
                 "size_mode": "auto", "height": null, "info": true, "keep": false,
-                "color": "auto", "glyph": "sextant", "tint": "red",
+                "color": "auto", "glyph": "sextant", "tint": "red", "display": "8bit",
                 "playback": "once", "cooldown": 600, "performance": "auto",
                 "fps": null, "max_cpu": null, "max_memory": null, "lang": "auto"
             })

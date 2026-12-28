@@ -27,7 +27,7 @@
   "Keep front frame y/n": "終了後に正面画像を残す y/n",
   "Terminal colors (auto, truecolor, 256, mono)": "端末の色（auto、truecolor、256、mono）",
   "Glyph (auto, sextant, quadrant, half)": "文字モード（auto、sextant、quadrant、half）",
-  "Bag color (green, yellow, red, gray)": "袋の色（green、yellow、red、gray）",
+  "Bag color (see kuai -h)": "袋の色（kuai -h を参照）",
   "Terminal I/O error": "端末の入出力エラー",
   ": ": "：",
   "Cancelled. Settings unchanged.": "キャンセルしました。設定は変更されていません。",

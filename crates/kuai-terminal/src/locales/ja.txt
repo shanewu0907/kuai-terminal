@@ -3,7 +3,12 @@
   in   install-hook          起動ブロックを追加
   rm   uninstall-hook        起動ブロックを削除
   -b, --tint COLOR           袋の色 green / yellow / red / gray
+                             blue / purple / pink / orange / white / black
+                             '#RRGGBB' / R,G,B (0..255) / random
+                             rainbow / breathing / cycle
   -c, --color MODE           端末の色 auto / truecolor / 256 / mono
+  -G, --gif                 高画質 GIF
+  -8, --8bit                従来の文字アニメ（既定）
   -g, --glyph MODE           文字 auto / half / quadrant / sextant
   -s, --seconds-per-turn SEC 1 回転の秒数 0.1–3600
   -l, --loops N              回転数 0–1000000（0 で無限ループ）

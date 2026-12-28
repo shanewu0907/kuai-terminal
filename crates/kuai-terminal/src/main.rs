@@ -1,6 +1,8 @@
 mod config;
+mod tint;
 mod hook;
 mod player;
+mod graphics;
 #[cfg(unix)]
 mod terminal;
 
@@ -20,6 +22,7 @@ fn expand(key: &str) -> &str {
         "-s" => "--seconds-per-turn", "-l" => "--loops", "-H" => "--height",
         "-m" => "--size-mode", "-i" => "--info", "-I" => "--no-info",
         "-k" => "--keep", "-C" => "--clear", "-c" => "--color",
+        "-G" => "--gif", "-8" => "--8bit",
         "-g" => "--glyph", "-S" => "--static", "-p" => "--shell",
         "-v" | "-V" => "--version", "-h" => "--help", "-b" => "--tint",
         "-L" => "--lang", "-a" => "--startup",
@@ -63,6 +66,11 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
                 continue;
             }
             "--save" if inline.is_none() => { args.save = true; continue; }
+            "--gif" | "--8bit" if inline.is_none() => {
+                let display = if key == "--gif" { "gif" } else { "8bit" };
+                args.options.insert("display".into(), json!(display));
+                continue;
+            }
             "--eco" if inline.is_none() => {
                 args.options.insert("performance".into(), json!("eco"));
                 continue;
@@ -71,8 +79,8 @@ fn parse(input: impl Iterator<Item=String>) -> Result<Args,String> {
             "--max-cpu" | "--max-memory" | "--fps" => json!(value()?.parse::<i64>().map_err(|_| error())?),
             "--tint" => {
                 let tint = value()?;
-                if !matches!(tint.as_str(), "green"|"yellow"|"red"|"gray") {
-                    return Err("--tint: green / yellow / red / gray".into());
+                if tint::Choice::parse(&tint).is_none() {
+                    return Err(format!("--tint: {}", tint::HINT));
                 }
                 json!(tint)
             }
@@ -163,7 +171,9 @@ fn run(args: Args) -> Result<u8,String> {
             .any(|k| env::var_os(k).is_some_and(|s| !s.is_empty()));
         if settings["scope"] != "all" && !(settings["scope"] == "ssh" && ssh) { return Ok(0); }
         if !playback::allow(&settings, ssh) { return Ok(0); }
-        if let Some(glyph) = args.options.get("glyph") { settings["glyph"] = glyph.clone(); }
+        for name in ["glyph", "display"] {
+            if let Some(value) = args.options.get(name) { settings[name] = value.clone(); }
+        }
         settings
     } else {
         match args.command.as_deref() {
@@ -181,7 +191,9 @@ fn run(args: Args) -> Result<u8,String> {
     };
     if save { manage::save(&options)?; }
     if benchmark { return perf::benchmark(&options).map(|_| 0); }
-    if !interactive() {
+    // A Windows SSH client can pass TERM=dumb even when the integrated
+    // terminal supports images. Only an explicit image request may probe it.
+    if !interactive() && !(options["display"] == "gif" && io::stdin().is_terminal() && io::stdout().is_terminal()) {
         let mut out = io::stdout().lock();
         writeln!(out, "Kuai Kuai").map_err(|e| e.to_string())?;
         if options["info"] == true {
@@ -230,7 +242,7 @@ mod tests {
         assert_eq!(args("rm").unwrap().command.as_deref(), Some("uninstall-hook"));
         assert_eq!(args("-v").unwrap().command.as_deref(), Some("--version"));
         assert!(args("-vb").is_err());
-        assert!(args("-b blue").is_err());
+        assert!(args("-b ultraviolet").is_err());
         let short = args("-b red -s 2 -l 3 -H 22 -m fixed -c 256 -g half -I -C -S").unwrap();
         assert!(short.still);
         assert_eq!(short.options, args("--tint red --seconds-per-turn 2 --loops 3 --height 22 --size-mode fixed --color 256 --glyph half --no-info --clear --static").unwrap().options);

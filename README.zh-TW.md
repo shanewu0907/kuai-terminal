@@ -48,6 +48,32 @@ cargo run --release --locked --bin kuai -- -g quadrant -c truecolor
 
 ## 換色與播放
 
+### 4.0.0-alpha.4 圖片模式（Linux、macOS）
+
+```sh
+kuai -G                  # 內嵌 GIF，最高 320×378
+kuai -G -b rainbow -e    # 彩虹漸變與省電模式
+kuai -8                  # 原版終端字元動畫
+kuai conf s display gif  # 儲存偏好，改回用 kuai conf s display 8bit
+```
+
+`-G / --gif` 透過 SIXEL 顯示 100 幀的 GIF，終端沒有回報支援時會改用原本的字元模式。`-8 / --8bit` 是原版字元畫面，顏色仍可選 truecolor、256 或 mono。透過 SSH 時由本機終端決定能否顯示圖片。VS Code 需開啟 `terminal.integrated.enableImages`，GPU 加速設為 auto 或 on。部分 Linux 主控台與 Ubuntu 終端只支援字元模式。建議至少 41 欄、25 列。圖片模式會增加傳輸量，慢速連線可加 `-e`。
+
+GIF 已去背。VS Code 啟用終端圖片後，請新增終端機再重新 SSH 連線。若無法顯示圖片，可用 `-8` 切回字元動畫。
+
+**4.0.0-alpha.1 預覽版**　目前 APT 穩定版仍是原本四色。預覽版的 `-b` 新增 blue、purple、pink、orange、white、black、六位 HEX 與十進位 RGB。只替換綠色包裝區域，可搭配 `-c truecolor`。
+
+```sh
+kuai -b rainbow -s 4 -l 2   # 彩虹漸變，四秒一圈，共兩圈
+kuai -b breathing           # 綠色呼吸燈
+kuai -b cycle               # 整包同步變色
+kuai -b random              # 每次啟動隨機選一次
+kuai -b '#FF69B4'           # 粉紅色 HEX
+kuai -b 255,105,180         # 等價 RGB
+```
+
+動態效果每圈重複一次。靜態模式取正面第一幀，Windows 目前只顯示靜態圖。用 `kuai conf s tint rainbow` 設定預設效果，`kuai conf r tint` 恢復原版綠色。3.2 無法讀取新增色彩設定，測試預覽版請分開使用設定目錄。
+
 ![由 Rust 實際輸出的綠、黃、紅、灰四種包裝](docs/media/colors.png)
 
 ```sh

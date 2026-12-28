@@ -3,7 +3,7 @@ mod bitmap;
 mod rows;
 
 pub use bitmap::{Bitmap, to_bgra};
-pub use rows::encode_rows;
+pub use rows::{encode_rows,encode_pixels};
 use flate2::read::GzDecoder;
 use std::{cell::RefCell, io::Read, rc::Rc};
 
@@ -12,7 +12,7 @@ pub enum Glyph { Half, Quadrant, Sextant }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Color { Truecolor, Ansi256, Mono }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tint { None, Yellow, Red, Gray }
+pub enum Tint { None, Yellow, Red, Gray, Custom([u8; 3]), Blend([u8; 3], u8), Rainbow, Breathing, Cycle }
 
 type Rgb = [u8; 3];
 

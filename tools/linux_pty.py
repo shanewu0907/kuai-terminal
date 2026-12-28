@@ -27,7 +27,7 @@ def run(*args, data=b"", code=0):
     return p.stdout
 
 
-def terminal(args, action=None, code=0, shell=False, environment=None):
+def terminal(args, action=None, code=0, shell=False, environment=None, reply=None):
     master, slave = pty.openpty()
 
     def resize(cols, rows):
@@ -52,6 +52,13 @@ def terminal(args, action=None, code=0, shell=False, environment=None):
                         break
                     continue
                 result.extend(os.read(master, 65536))
+                if reply and b"\x1b[c" in result:
+                    if isinstance(reply, list):
+                        if reply[0][0] in result:
+                            os.write(master,reply.pop(0)[1])
+                    else:
+                        os.write(master, reply)
+                        reply = None
                 if action is not None and sync in result:
                     if action == "key":
                         os.write(master, b"x")
@@ -115,6 +122,27 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
             assert enter not in frame and len(frame.splitlines()) == 22
             assert (b"\x1b[" in frame) == (mode != "mono")
     print("9 static combinations OK")
+    da = b"\x1b[?62;4;9;22c"
+    probe = b"\x1b[c"
+    sixel = b"\x1bP0;1;0q"
+    classic = terminal(["-8", "-S"])
+    assert probe not in classic
+    assert terminal(["--gif", "-S"], reply=b"\x1b[?1;2c") == probe + classic
+    assert terminal(["-G", "-S"]) == probe + classic
+    # ConPTY can advertise SIXEL while VS Code's image addon is inactive.
+    win = b"\x1b[?61;4c"
+    palette = b"\x1b[?1;1;0S"
+    xt = b"\x1bP>|xterm.js(6.1)\x1b\\"
+    disabled = terminal(["-G","-S"], reply=[(probe,win),(b"\x1b[>q",xt)])
+    assert disabled.startswith(probe+palette) and disabled.endswith(classic)
+    assert sixel not in disabled
+    assert sixel in terminal(["-G","-S"], reply=[(probe,win),(palette,b"\x1b[?1;0;4096S")])
+    image = terminal(["-G", "-S"], reply=da)
+    assert image.startswith(probe + b"\r" + sixel)
+    for action in ("key","resize",signal.SIGINT):
+        result = terminal(["-G","-s","0.75","-C"], action, 130 if action == signal.SIGINT else 0, reply=da)
+        assert sixel in result and result.endswith(done)
+    print("GIF, SIXEL, fallback, resize, key and interrupt OK")
     assert run("-L", "en", "-h").startswith(b"Usage:")
     assert run("-h", "--lang=en").isascii()
     assert run("-vb", code=2) == b""

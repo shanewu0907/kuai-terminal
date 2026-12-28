@@ -80,8 +80,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
-    if not re.fullmatch(r"\d+\.\d+\.\d+(-beta\.\d+)?", VERSION):
-        parser.error("use X.Y.Z or X.Y.Z-beta.N")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-(alpha|beta)\.\d+)?", VERSION):
+        parser.error("use X.Y.Z or X.Y.Z-alpha.N or X.Y.Z-beta.N")
     binary = (args.binary or ROOT / "target" / TARGETS[args.platform] / "release/kuai").read_bytes()
     check_binary(binary, args.platform)
     license_text = (ROOT / "LICENSE").read_bytes()
@@ -101,7 +101,7 @@ def main():
     }
     if args.platform.startswith("linux"):
         arch = "amd64" if args.platform.endswith("x86_64") else "arm64"
-        version = VERSION.replace("-beta.", "~beta.")
+        version = VERSION.replace("-", "~", 1)
         files[f"kuai_{VERSION}_{arch}.deb"] = deb(binary, license_text, arch, version)
     files["SHA256SUMS"] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                                  for name, data in sorted(files.items())).encode()

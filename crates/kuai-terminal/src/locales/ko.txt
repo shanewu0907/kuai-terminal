@@ -3,7 +3,12 @@
   in   install-hook          시작 블록 설치
   rm   uninstall-hook        시작 블록 제거
   -b, --tint COLOR           포장 색상 green / yellow / red / gray
+                             blue / purple / pink / orange / white / black
+                             '#RRGGBB' / R,G,B (0..255) / random
+                             rainbow / breathing / cycle
   -c, --color MODE           터미널 색상 auto / truecolor / 256 / mono
+  -G, --gif                 고화질 GIF
+  -8, --8bit                기존 문자 애니메이션 (기본값)
   -g, --glyph MODE           문자 auto / half / quadrant / sextant
   -s, --seconds-per-turn SEC 한 바퀴당 시간(초) 0.1–3600
   -l, --loops N              회전 횟수 0–1000000(0은 무한 반복)
